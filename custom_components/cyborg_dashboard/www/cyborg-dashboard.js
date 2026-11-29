@@ -2743,6 +2743,7 @@ class CyborgDashboard extends HTMLElement {
 
   set hass(value) {
     this._hass = value;
+    if (this._liveCard) this._liveCard.hass = value;
     if (!this._dashboard) { this._load(); return; }
     // Only repaint when something we actually display has changed. Without
     // this guard every unrelated state update in a 380-entity install would
@@ -11326,6 +11327,7 @@ class CyborgDashboard extends HTMLElement {
 
   _openOverlay(kind, entity) {
     this._overlay = { kind, entity };
+    if (kind === "camera") { this._liveCard = null; this._liveMounting = false; this._liveFailed = null; }
     this._touch();
   }
 
@@ -11348,17 +11350,83 @@ class CyborgDashboard extends HTMLElement {
       </div>`;
   }
 
+  /**
+   * La diretta di una videocamera.
+   *
+   * Una camera che NON offre un MJPEG suo (EZVIZ, qualunque RTSP) ha un
+   * `camera_proxy_stream` fatto cosi': Home Assistant chiede un fermo immagine,
+   * lo manda, ne chiede un altro. Per ogni fermo immagine parte un ffmpeg che
+   * si collega alla telecamera, aspetta un fotogramma e muore: uno o due
+   * secondi a fotogramma. E' la «diretta a scatti».
+   *
+   * Le camere che dichiarano `STREAM` (bit 2 di supported_features) hanno una
+   * strada vera: WebRTC (go2rtc, mezzo secondo di ritardo) o HLS. E' quella
+   * del popup di Home Assistant, e la si ottiene montando la sua stessa card
+   * «picture-entity» in vista live. Solo se non e' disponibile, o la camera non
+   * dichiara STREAM, si ripiega sull'MJPEG di prima.
+   */
+  _cameraHasStream(st) {
+    return !!st && (Number((st.attributes || {}).supported_features || 0) & 2) === 2;
+  }
+
   _cameraLive(entityId, st) {
     const url = cameraStream(entityId, st);
+    const native = this._cameraHasStream(st) && this._liveFailed !== entityId;
+    const media = native
+      ? `<div class="cam-host" data-cam-host="${esc(entityId)}">
+           <div class="ov-empty"><ha-icon icon="mdi:cctv"></ha-icon><span>Collego il flusso…</span></div>
+         </div>`
+      : (url ? `<div class="cam-host"><img src="${esc(url)}" alt=""></div>`
+             : '<div class="ov-empty"><ha-icon icon="mdi:cctv-off"></ha-icon><span>Flusso non disponibile.</span></div>');
     return `<div class="ovl-body cam-live">
-        ${url ? `<img src="${esc(url)}" alt="">`
-              : '<div class="ov-empty"><ha-icon icon="mdi:cctv-off"></ha-icon><span>Flusso non disponibile.</span></div>'}
+        ${media}
         <div class="cam-live-meta">
           <span><i class="cam-dot"></i> diretta</span>
           <span>${esc(stateWords(st.state, null))}</span>
           <button class="secondary" data-more-info="${esc(entityId)}"><ha-icon icon="mdi:information-outline"></ha-icon> DETTAGLI</button>
         </div>
       </div>`;
+  }
+
+  /**
+   * Monta il lettore nativo nel riquadro della diretta, dopo il disegno.
+   *
+   * Il lettore e' un elemento vivo (un <video> con una connessione aperta):
+   * se la card venisse ridisegnata lo si perderebbe e la diretta ripartirebbe.
+   * Per questo `render()` si ferma finche' la diretta e' aperta, e l'elemento
+   * resta in `_liveCard`. Se il riquadro e' stato ricreato lo si riattacca.
+   */
+  _attachLive() {
+    const o = this._overlay;
+    if (!o || o.kind !== "camera") { this._liveCard = null; this._liveMounting = false; return; }
+    // Gia' ripiegato sull'MJPEG: niente altro tentativo, o ogni ridisegno
+    // proverebbe di nuovo e fallirebbe di nuovo.
+    if (this._liveFailed === o.entity) return;
+    const host = this.querySelector(".cam-host[data-cam-host]");
+    if (!host) return;
+    if (this._liveCard && this._liveFor === o.entity) { host.replaceChildren(this._liveCard); return; }
+    if (this._liveMounting) return;
+    const helpers = typeof window !== "undefined" && window.loadCardHelpers;
+    const fail = () => {
+      this._liveMounting = false;
+      this._liveFailed = o.entity;     // si ripiega sull'MJPEG, una volta sola
+      if (this._overlay && this._overlay.entity === o.entity) this._touch();
+    };
+    // Mai dentro il render in corso: il ripiego ridisegna a sua volta.
+    if (typeof helpers !== "function") { Promise.resolve().then(fail); return; }
+    this._liveMounting = true;
+    Promise.resolve().then(() => helpers()).then((h) => h.createCardElement({
+      type: "picture-entity", entity: o.entity, camera_view: "live",
+      show_name: false, show_state: false,
+    })).then((card) => {
+      if (!this._overlay || this._overlay.entity !== o.entity) { this._liveMounting = false; return; }
+      card.hass = this._hass;
+      this._liveCard = card;
+      this._liveFor = o.entity;
+      this._liveMounting = false;
+      const h2 = this.querySelector(".cam-host[data-cam-host]");
+      if (h2) h2.replaceChildren(card);
+    }).catch(fail);
   }
 
   /**
@@ -14425,6 +14493,14 @@ class CyborgDashboard extends HTMLElement {
   render() {
     if (!this._hass || !this._dashboard) return;
     this._signature = this._buildSignature();
+    // La diretta e' aperta: dietro c'e' solo lo sfondo scurito, e un ridisegno
+    // distruggerebbe il lettore e la connessione. Il contenuto si aggiorna alla
+    // chiusura. (`_overlay = null` + `_touch()` sblocca: la condizione cade.)
+    if (this._overlay && this._overlay.kind === "camera" && this._liveCard
+        && this.querySelector(".cam-host[data-cam-host]")) {
+      this._liveCard.hass = this._hass;
+      return;
+    }
 
     // Every interaction rebuilds the DOM, which throws away scroll position:
     // on a phone each tap on a checkbox threw the user back to the top of the
@@ -14571,6 +14647,7 @@ class CyborgDashboard extends HTMLElement {
     }
 
     this._bind();
+    this._attachLive();
     // The packing pass MUST run before the page scroll is put back. Until every
     // card has declared its row span the grid rows are 6px tall, so the page is
     // a fraction of its real height for one moment: setting scrollTop then gets
@@ -18906,6 +18983,9 @@ button.mini.danger.armed ha-icon{color:#fff}
 .ovl-head strong{flex:1;min-width:0;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ovl-body{padding:16px 17px 20px}
 .cam-live img{width:100%;border-radius:13px;display:block;background:#05090f}
+.cam-host{border-radius:13px;overflow:hidden;background:#05090f;min-height:120px}
+.cam-host>ha-card{display:block;border:0;box-shadow:none;border-radius:13px;overflow:hidden}
+.cam-host .ov-empty{padding:36px 12px}
 .cam-live-meta{display:flex;align-items:center;gap:12px;margin-top:11px;font:10px ui-monospace,monospace;letter-spacing:1.4px;text-transform:uppercase;opacity:.6}
 .cam-live-meta span{display:inline-flex;align-items:center;gap:6px}
 .cam-live-meta button{margin-left:auto;text-transform:none;letter-spacing:.04em}
@@ -20348,7 +20428,7 @@ if (!customElements.get("cyborg-dashboard-card")) {
  * document.currentScript is null for modules and import.meta is a syntax error
  * outside one, so neither survives both loading paths and the test harness.
  */
-const CYBORG_BUILD = "0.78.0";
+const CYBORG_BUILD = "0.78.1";
 
 if (typeof window !== "undefined") {
   // First copy to load wins the element name; record which one that was.

@@ -924,6 +924,98 @@ ok("overlay camera: stream live", el.innerHTML.includes("camera_proxy_stream/cam
 ok("overlay camera: indicatore diretta", el.innerHTML.includes("diretta"));
 el._overlay = null;
 
+// --- 0.78.1: la diretta vera (WebRTC/HLS) per le camere che dichiarano STREAM, MJPEG solo come ripiego
+{
+  states["camera.ezviz"] = S("idle", { friendly_name: "EZVIZ", access_token: "tokE", supported_features: 2 });
+  // Un secondo esemplare, cosi' le sezioni che seguono non vedono il riquadro finto.
+  const el2 = new Cls();
+  Object.assign(el2, el);
+  // Le sue richieste al server non devono finire nei registri delle prove vicine.
+  el2._hass = Object.assign({}, el._hass, { callWS: async () => ({}), callService: async () => ({}) });
+  ok("camera con STREAM: riconosciuta", el2._cameraHasStream(states["camera.ezviz"]) === true);
+  ok("camera senza STREAM: no", el2._cameraHasStream(states["camera.salotto"]) === false);
+
+  // Il DOM del banco di prova e' finto: si finge anche il riquadro della diretta.
+  const hostKids = [];
+  const fakeHost = { replaceChildren: (...k) => { hostKids.length = 0; hostKids.push(...k); } };
+  el2.querySelector = (sel) => (String(sel).includes("cam-host") ? fakeHost : null);
+  const reset = () => { el2._overlay = null; el2._liveCard = null; el2._liveFailed = null;
+    el2._liveMounting = false; el2._liveFor = null; hostKids.length = 0; };
+
+  // 1) la camera dichiara STREAM: il primo disegno ha il riquadro e NON lancia l'MJPEG
+  //    (due flussi sulla stessa camera sarebbero uno spreco e rallenterebbero il lettore vero)
+  reset();
+  const had = Object.getOwnPropertyDescriptor(globalThis, "window");
+  delete globalThis.window;
+  const made = [];
+  const fakeCard = { tagName: "FAKE-CARD", hass: null };
+  globalThis.window = { loadCardHelpers: async () => ({
+    createCardElement: async (cfg) => { made.push(cfg); return fakeCard; } }) };
+  el2._openOverlay("camera", "camera.ezviz");
+  el2.render();
+  ok("nativo: il riquadro c'e' e l'MJPEG no, finche' il lettore non e' montato",
+     el2.innerHTML.includes('data-cam-host="camera.ezviz"') && !el2.innerHTML.includes("camera_proxy_stream/camera.ezviz"));
+
+  const done = new Promise((r) => setTimeout(r, 30)).then(() => {
+    ok("monta picture-entity in vista live, senza nome e stato",
+       made.length === 1 && made[0].type === "picture-entity" && made[0].camera_view === "live"
+       && made[0].entity === "camera.ezviz" && made[0].show_name === false && made[0].show_state === false,
+       JSON.stringify(made));
+    ok("il lettore finisce nel riquadro e riceve hass",
+       hostKids[0] === fakeCard && fakeCard.hass === el2._hass);
+    // la diretta aperta non si ridisegna: il lettore resta lo stesso, il resto non viene ricostruito
+    const before = el2.innerHTML;
+    el2._hass.states["sensor.__rumore"] = S("1", { friendly_name: "rumore" });
+    const fresh = Object.assign({}, el2._hass, { marker: 2 });
+    el2.hass = fresh;
+    ok("diretta aperta: hass nuovo al lettore, pagina non ridisegnata",
+       fakeCard.hass === fresh && el2.innerHTML === before);
+    el2.render();
+    ok("diretta aperta: render() non distrugge il lettore", el2._liveCard === fakeCard && el2.innerHTML === before);
+    delete el2._hass.states["sensor.__rumore"];
+    el2._overlay = null; el2._touch();
+    ok("alla chiusura si ridisegna e il lettore si libera",
+       el2._liveCard === null && !el2.innerHTML.includes("data-cam-host"));
+
+    // 2) senza card helpers (o se falliscono): MJPEG, una volta sola
+    reset();
+    delete globalThis.window;
+    el2._openOverlay("camera", "camera.ezviz");
+    el2.render();
+    return new Promise((r) => setTimeout(r, 30)).then(() => {
+      ok("senza card helpers si ripiega sull'MJPEG",
+         el2._liveFailed === "camera.ezviz" && el2.innerHTML.includes("camera_proxy_stream/camera.ezviz"),
+         String(el2._liveFailed));
+    });
+  }).then(() => {
+    reset();
+    globalThis.window = { loadCardHelpers: async () => { throw new Error("no helpers"); } };
+    el2._openOverlay("camera", "camera.ezviz");
+    el2.render();
+    return new Promise((r) => setTimeout(r, 30));
+  }).then(() => {
+    ok("se i card helpers falliscono si ripiega sull'MJPEG",
+       el2._liveFailed === "camera.ezviz" && el2.innerHTML.includes("camera_proxy_stream/camera.ezviz"));
+    // 3) camera senza STREAM: MJPEG da subito, nessun lettore
+    reset();
+    globalThis.window = { loadCardHelpers: async () => ({ createCardElement: async (c) => { made.push(c); return fakeCard; } }) };
+    made.length = 0;
+    // questa parte gira dopo il resto del file: le camere di prima potrebbero non esserci piu'
+    states["camera.nostream"] = S("idle", { friendly_name: "Senza stream", access_token: "tokN" });
+    el2._openOverlay("camera", "camera.nostream");
+    el2.render();
+    ok("camera senza STREAM: MJPEG subito, niente lettore nativo",
+       el2.innerHTML.includes("camera_proxy_stream/camera.nostream") && !el2.innerHTML.includes("data-cam-host"),
+       "mjpeg=" + el2.innerHTML.includes("camera_proxy_stream/camera.salotto") + " host=" + el2.innerHTML.includes("data-cam-host")
+       + " overlay=" + JSON.stringify(el2._overlay) + " lc=" + !!el2._liveCard + " idx=" + el2.innerHTML.indexOf('class="ovl"'));
+    reset(); el2.render();
+    delete globalThis.window;
+    if (had) Object.defineProperty(globalThis, "window", had);
+    delete states["camera.ezviz"]; delete states["camera.nostream"];
+  });
+  globalThis.__liveCamDone = done;
+}
+
 // weather detail
 states["weather.casa_oscar"] = S("sunny", { friendly_name: "Casa Oscar", temperature: 26.4,
   temperature_unit: "\u00b0C", humidity: 47, pressure: 1014, wind_speed: 4.1, wind_bearing: 142,

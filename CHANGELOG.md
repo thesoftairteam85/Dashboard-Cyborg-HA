@@ -4,6 +4,33 @@ Tutte le modifiche rilevanti a questo progetto sono elencate qui, più recenti
 in cima. Formato libero, in italiano, pensato per un riepilogo rapido prima
 di aggiornare via HACS — non un changelog automatico.
 
+## [0.78.1] - 2026-11-28
+
+### La diretta delle videocamere non va piu' a scatti
+
+La «diretta» della card Videocamere usava `camera_proxy_stream`, l'MJPEG di
+Home Assistant. Una camera che non ha un MJPEG proprio (EZVIZ, qualunque RTSP)
+lo produce cosi': chiede un fermo immagine, lo manda, ne chiede un altro, e
+per ogni fermo immagine parte un ffmpeg che si collega alla telecamera,
+aspetta un fotogramma e muore. Uno o due secondi a fotogramma: la diretta a
+scatti.
+
+- **Il flusso vero.** Le camere che dichiarano `STREAM` ora usano il lettore di
+  Home Assistant stesso (la sua card «picture-entity» in vista live): WebRTC
+  tramite go2rtc, circa mezzo secondo di ritardo, oppure HLS. Il fotogramma
+  singolo resta solo per le anteprime.
+- **Ripiego.** Se la camera non dichiara `STREAM`, o il lettore non e'
+  disponibile, si torna all'MJPEG di prima, una volta sola.
+- **Un solo flusso.** Finche' il lettore nativo non e' montato non parte
+  nemmeno l'MJPEG: due flussi sulla stessa camera erano un doppio carico.
+- **Niente ridisegni sotto la diretta.** Un ridisegno della card ricostruiva
+  tutto l'HTML e riavviava il video ad ogni stato nuovo. Finche' la diretta e'
+  aperta la card dietro non si ridisegna (e' scurita e coperta); il lettore
+  continua a ricevere `hass`. Alla chiusura la pagina si aggiorna.
+
+Test: frontend 1724 (6 nuovi: lettore nativo, ripiego, niente ridisegno,
+camera senza STREAM).
+
 ## [0.78.0] - 2026-11-25
 
 «Quando configuro una card, se vado giù col cursore dopo un po' torna in
