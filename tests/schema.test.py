@@ -73,7 +73,10 @@ d = schema.normalize_dashboard({"pages": [{"sections": [{"items": [
 f = d["pages"][0]["sections"][0]["items"][0]["flow"]
 assert f["grid"] == "sensor.g" and f["solar"] is None and f["battery"] is None
 assert f["invert_grid"] is True and f["invert_solar"] is False
-assert len(f["devices"]) == 8, len(f["devices"])
+# 13 righe buone su 16 ammesse: non si taglia niente. Questa riga prima
+# diceva `== 8` e verificava il difetto invece del requisito - il tetto a 8
+# era quello che faceva sparire il nono carico di Oscar al salvataggio.
+assert len(f["devices"]) == 13, len(f["devices"])
 assert f["devices"][0] == {"entity": "sensor.a", "name": "A", "icon": "", "parent": None}
 assert all(x["entity"] for x in f["devices"])
 assert "flow" not in d["pages"][0]["sections"][0]["items"][1], "non-flow card must not gain a flow key"
@@ -1214,3 +1217,45 @@ u = schema.normalize_view({"underlay": {"entity": "image.m", "opacity": 7, "widt
 assert u["opacity"] == 1.0 and u["width"] == 50.0 and u["rotate"] == 180.0 and u["x"] == 0.0, u
 assert schema.normalize_view(schema.normalize_view({"underlay": {"entity": "image.m", "x": 12.34}}))["underlay"]["x"] == 12.3
 print("schema: pianta di fondo ok")
+
+
+# ---------------------------------------------------------------------------
+# Il tetto dei carichi del Flusso energetico.
+#
+# Il caso vero: Oscar aggiungeva "Presa Ufficio" come NONO carico, la vedeva
+# nell'editor, la salvava senza errori, e se la ritrovava sparita al
+# caricamento dopo. Tre volte, sempre l'ultima aggiunta. Il taglio era un
+# `[:8]` scritto a mano qui dentro, e il frontend non lo sapeva.
+# ---------------------------------------------------------------------------
+def _flow(n):
+    item = {"id": "f", "type": "energyflow",
+            "flow": {"devices": [{"entity": f"sensor.carico_{i}"} for i in range(n)]}}
+    return schema.normalize_item(item, 0)["flow"]["devices"]
+
+
+# Nove carichi devono entrare: e' il numero che aveva lui.
+assert len(_flow(9)) == 9, len(_flow(9))
+assert _flow(9)[8]["entity"] == "sensor.carico_8"
+# Il tetto esiste ancora - un documento incollato non deve poter diventare
+# infinito - ma e' un numero con un nome, non un 8 in mezzo al codice.
+assert schema.MAX_FLOW_DEVICES == 16
+assert len(_flow(40)) == 16
+# E il tetto dev'essere LO STESSO dei due lati: se il frontend ne ammettesse
+# piu' del server, il carico in piu' verrebbe buttato via al salvataggio
+# senza dire niente, che e' il difetto da cui si parte.
+import pathlib as _pl
+import re as _re
+_js = (_pl.Path(__file__).resolve().parents[1]
+       / "custom_components" / "cyborg_dashboard" / "www" / "cyborg-dashboard.js").read_text(encoding="utf-8")
+_m = _re.search(r"const MAX_FLOW_DEVICES = (\d+);", _js)
+assert _m, "MAX_FLOW_DEVICES non e' piu' dichiarato nel frontend"
+assert int(_m.group(1)) == schema.MAX_FLOW_DEVICES, (_m.group(1), schema.MAX_FLOW_DEVICES)
+# Nessun `[:8]` superstite sui carichi
+assert "][:8]" not in (_pl.Path(__file__).resolve().parents[1]
+                       / "custom_components" / "cyborg_dashboard" / "core" / "schema.py").read_text(encoding="utf-8")
+# Le righe senza entity continuano a non entrare
+assert schema.normalize_item(
+    {"id": "f", "type": "energyflow", "flow": {"devices": [{"name": "senza id"}]}}, 0
+)["flow"]["devices"] == []
+
+print("schema: tetto dei carichi del flusso, uguale sui due lati")

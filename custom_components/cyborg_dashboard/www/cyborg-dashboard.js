@@ -1204,6 +1204,13 @@ const CONS_RANGES = [
 ];
 /** Massimo di carichi impilati: oltre, i colori si ripeterebbero. Mirrors schema.py. */
 const MAX_CONS_LOADS = 12;
+
+/** I carichi del Flusso energetico. Rispecchia MAX_FLOW_DEVICES in
+ *  core/schema.py, e i due numeri DEVONO restare uguali: il tetto lo applica
+ *  il salvataggio, quindi se qui fosse piu' alto si potrebbe aggiungere un
+ *  carico che il server butta via in silenzio al primo salvataggio. E'
+ *  esattamente quello che succedeva col nono carico. */
+const MAX_FLOW_DEVICES = 16;
 /** Grigio di «Non misurato»: non e' un dispositivo, non deve sembrarlo. */
 const CONS_REST_COLOR = "#8a94a6";
 
@@ -12544,7 +12551,7 @@ class CyborgDashboard extends HTMLElement {
         devices.push({ entity: guess, name: d.name || "", icon: "" });
       }
     }
-    flow.devices = devices.slice(0, 8);
+    flow.devices = devices.slice(0, MAX_FLOW_DEVICES);
     card.flow = flow;
     const found = FLOW_SLOTS.filter((sl) => flow[sl.key]).length;
     this._error = found || devices.length
@@ -14100,7 +14107,9 @@ class CyborgDashboard extends HTMLElement {
             <button class="mini" data-flow-dev-align="${i}">ALLINEA</button>` : ""}
         </div>`;
       }).join("")}
-      <button class="mini ${this._flowSlot === "__dev" ? "accentbtn" : ""}" data-flow-pick="__dev"><ha-icon icon="mdi:plus"></ha-icon> AGGIUNGI CARICO</button>
+      ${devices.length >= MAX_FLOW_DEVICES
+        ? `<span class="hint warn">Hai raggiunto il massimo di <strong>${MAX_FLOW_DEVICES}</strong> carichi. Per aggiungerne un altro togline uno: se il pulsante restasse premibile il carico in più verrebbe buttato via al salvataggio, in silenzio.</span>`
+        : `<button class="mini ${this._flowSlot === "__dev" ? "accentbtn" : ""}" data-flow-pick="__dev"><ha-icon icon="mdi:plus"></ha-icon> AGGIUNGI CARICO</button>`}
       ${this._flowSlot === "__dev" ? `<input type="text" data-entity-search value="${esc(this._entityQuery)}" placeholder="cerca sensore di potenza..." autocomplete="off">
         <div class="entity-results" data-entity-results data-keep-scroll="entities">${this._entityResults("power")}</div>` : ""}
     </div>
@@ -20428,7 +20437,7 @@ if (!customElements.get("cyborg-dashboard-card")) {
  * document.currentScript is null for modules and import.meta is a syntax error
  * outside one, so neither survives both loading paths and the test harness.
  */
-const CYBORG_BUILD = "0.78.1";
+const CYBORG_BUILD = "0.79.0";
 
 if (typeof window !== "undefined") {
   // First copy to load wins the element name; record which one that was.

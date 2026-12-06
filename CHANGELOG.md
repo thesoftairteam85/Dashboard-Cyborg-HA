@@ -4,6 +4,71 @@ Tutte le modifiche rilevanti a questo progetto sono elencate qui, più recenti
 in cima. Formato libero, in italiano, pensato per un riepilogo rapido prima
 di aggiornare via HACS — non un changelog automatico.
 
+## [0.79.0] - 2026-12-06
+
+«Carico sulla dashboard la presa ufficio, me la salva, e dopo un po' me la
+toglie. È la terza volta.» Non era un'impressione: era un **tetto fisso a
+otto**, applicato dal server e ignoto al pannello.
+
+### Il nono carico
+
+In `core/schema.py` i carichi del Flusso energetico finivano in un `[:8]`
+scritto a mano, senza nome e senza commento. Nel frontend il pulsante
+**AGGIUNGI CARICO** non aveva **nessun** tetto.
+
+Quindi: si aggiunge il nono, l'editor lo mostra, il salvataggio va a buon fine
+senza un errore — e al caricamento dopo non c'è più. Sempre **l'ultimo
+aggiunto**, perché il taglio tiene i primi otto in ordine di lista. Oscar ne
+ha nove: Lavatrice, Elettrodomestici DX, Lavastoviglie, Bagno, Elettrodomestici
+SX, Phon, Asciugatrice, Microonde e **Ufficio**. Spariva sempre Ufficio.
+
+**Un tetto applicato in un posto e ignoto all'altro non è un limite: è una
+trappola.** Il difetto non è il numero otto, è che i due lati non si
+parlavano.
+
+### Cosa è cambiato
+
+- `MAX_FLOW_DEVICES = 16`, dichiarato in `core/schema.py` **e** in
+  `cyborg-dashboard.js`, con scritto in entrambi che i due numeri devono
+  restare uguali.
+- Al tetto il pulsante AGGIUNGI CARICO **sparisce** e al suo posto c'è scritto
+  qual è il massimo e cosa fare. Un pulsante premibile oltre il limite accetta,
+  salva e lascia che il server butti via in silenzio.
+- Il rilevamento automatico dalla Dashboard Energia usava anche lui un `8`
+  scritto a mano: ora usa la costante.
+
+### Un test che verificava il difetto
+
+`tests/schema.test.py` conteneva `assert len(f["devices"]) == 8`. Non era un
+test sbagliato per distrazione: era la fotografia del comportamento, scattata
+senza chiedersi se quel comportamento fosse giusto. Ora dice `== 13` su 13
+righe buone — *non si taglia niente* — e una riga nuova legge
+`MAX_FLOW_DEVICES` dal **frontend** e lo confronta con quello del server: se
+qualcuno ne cambia uno solo, la suite cade.
+
+Nella suite visiva: nove carichi si disegnano tutti e nove, a nove il pulsante
+c'è ancora, al tetto sparisce e compare la frase. Il massimo lo legge dal
+sorgente, non è scritto a mano nel test.
+
+### L'altro difetto: non l'ho trovato
+
+«Apro la card, voglio modificare, e se non clicco per pochi secondi la
+schermata si resetta o addirittura si chiude.» **Non sono riuscito a
+riprodurlo**, e non spaccio una modifica a caso per una correzione.
+
+Provato e misurato: dodici stati di fila sull'editor del Flusso con la ricerca
+aperta — scorrimento fermo a 400, editor aperto, selezione intatta, nessun
+errore. Prima, con la card Sistema, dieci stati da computer e da telefono:
+stesso esito. Escluso anche che il server riscriva la dashboard da solo: gli
+unici due scrittori sono il salvataggio dal pannello e il modulo delle
+rinomine, e quello si attiva solo su una rinomina vera (l'ultima raffica è del
+18 novembre).
+
+Resta da capire, e serve un dato che qui non ho.
+
+- frontend 1724, visiva **505**, pannello 28, raccolta 23, impianti 49,
+  consumi 8, rinomine 26, websocket 23, rilascio 10
+
 ## [0.78.1] - 2026-11-28
 
 ### La diretta delle videocamere non va piu' a scatti

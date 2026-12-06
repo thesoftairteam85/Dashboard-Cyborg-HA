@@ -115,6 +115,17 @@ SCHEMA_VERSION = 25
 MAX_TREND_SERIES = 20
 # Mirrors MAX_CONS_LOADS / CONS_RANGES in cyborg-dashboard.js.
 MAX_CONS_LOADS = 12
+
+#: I carichi del Flusso energetico. Rispecchia MAX_FLOW_DEVICES in
+#: cyborg-dashboard.js, e i due numeri DEVONO restare uguali.
+#:
+#: Prima era un `[:8]` scritto a mano qui dentro, e il frontend non lo sapeva:
+#: il pulsante AGGIUNGI CARICO non aveva nessun tetto. Si poteva aggiungere il
+#: nono carico, vederlo nell'editor, salvarlo senza errori - e ritrovarselo
+#: sparito al caricamento dopo, perche' il taglio avveniva qui, in silenzio, e
+#: colpiva sempre l'ULTIMO aggiunto. Un tetto applicato in un posto e ignoto
+#: all'altro non e' un limite: e' una trappola.
+MAX_FLOW_DEVICES = 16
 CONS_HOURS = (6, 24, 72, 168, 720)
 
 #: La card Raccolta. Sei tipi sono gia' piu' di quanti ne usi un comune
@@ -1288,7 +1299,7 @@ def normalize_item(item: dict[str, Any], index: int) -> dict[str, Any]:
              "parent": d["parent"] if isinstance(d.get("parent"), str) and d["parent"] else None}
             for d in devices
             if isinstance(d, dict) and isinstance(d.get("entity"), str) and d["entity"]
-        ][:8] if isinstance(devices, list) else []
+        ][:MAX_FLOW_DEVICES] if isinstance(devices, list) else []
         result["flow"] = flow
     return result
 

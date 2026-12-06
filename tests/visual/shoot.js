@@ -3850,6 +3850,48 @@ const DEFAULT_DASH = {
   ok("e l'editor e' rimasto dove stava", trascina.scrollDopo === trascina.scrollPrima,
      JSON.stringify(trascina));
 
+  // ---- il nono carico del flusso -----------------------------------------
+  //
+  // "Carico la presa ufficio, me la salva, e dopo un po' me la toglie."
+  // Il taglio era un [:8] lato server che il frontend non conosceva: il
+  // pulsante AGGIUNGI CARICO non aveva nessun tetto, quindi si poteva
+  // aggiungere il nono, vederlo, salvarlo - e ritrovarselo sparito.
+  console.log("\n== IL NONO CARICO DEL FLUSSO ==");
+  await page.goto("http://127.0.0.1:8899/harness.html");
+  await page.waitForFunction("window.__ready === true", { timeout: 15000 });
+  await page.evaluate((d) => { window.__DEFAULT = d; }, DEFAULT_DASH);
+  await page.evaluate((o) => window.__mount(JSON.parse(JSON.stringify(window.__DEFAULT)), o),
+    { pageIndex: 0, autoCompose: true, flowCard: true, selectFlow: true, editing: true });
+  await page.waitForTimeout(600);
+  const MAX_JS = Number((fs.readFileSync(path.resolve(__dirname,
+    "../../custom_components/cyborg_dashboard/www/cyborg-dashboard.js"), "utf8")
+    .match(/const MAX_FLOW_DEVICES = (\d+);/) || [])[1]);
+  ok("MAX_FLOW_DEVICES e' dichiarato nel frontend", Number.isFinite(MAX_JS), String(MAX_JS));
+  const nono = await page.evaluate((MAX) => {
+    const el = window.__EL__;
+    const card = el._sections().flatMap((s2) => s2.items).find((i) => i.id === "flowcard");
+    const dentro = () => document.body.innerHTML;
+    // Nove carichi, come ne ha lui.
+    card.flow.devices = [];
+    for (let i = 0; i < 9; i += 1) card.flow.devices.push({ entity: "sensor.c" + i, name: "C" + i });
+    el._signature = ""; el.render();
+    const noveDisegnati = (document.querySelectorAll("[data-flow-dev-remove]") || []).length;
+    const bottoneA9 = !!document.querySelector('[data-flow-pick="__dev"]');
+    // Al tetto il pulsante deve sparire e dire perche'.
+    card.flow.devices = [];
+    for (let i = 0; i < MAX; i += 1) card.flow.devices.push({ entity: "sensor.c" + i, name: "C" + i });
+    el._signature = ""; el.render();
+    const bottoneAlTetto = !!document.querySelector('[data-flow-pick="__dev"]');
+    const diceIlTetto = /massimo di/.test(dentro());
+    return { noveDisegnati, bottoneA9, bottoneAlTetto, diceIlTetto };
+  }, MAX_JS);
+  ok("nove carichi si disegnano tutti e nove", nono.noveDisegnati === 9, JSON.stringify(nono));
+  ok("a nove il pulsante AGGIUNGI CARICO c'e' ancora", nono.bottoneA9, JSON.stringify(nono));
+  // Un pulsante premibile oltre il tetto e' una trappola: accetta, salva e
+  // il server butta via in silenzio. Meglio nessun pulsante e una frase.
+  ok("al tetto il pulsante sparisce invece di promettere", !nono.bottoneAlTetto, JSON.stringify(nono));
+  ok("e al suo posto c'e' scritto qual e' il massimo", nono.diceIlTetto, JSON.stringify(nono));
+
   console.log("\n" + (errors.length ? "ERRORS:\n" + errors.join("\n") : "nessun errore console/pagina"));
   console.log(pass + " passati, " + fail + " falliti");
   await browser.close();
