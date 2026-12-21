@@ -3892,6 +3892,149 @@ const DEFAULT_DASH = {
   ok("al tetto il pulsante sparisce invece di promettere", !nono.bottoneAlTetto, JSON.stringify(nono));
   ok("e al suo posto c'e' scritto qual e' il massimo", nono.diceIlTetto, JSON.stringify(nono));
 
+  // ---- modificare una card DA TELEFONO ------------------------------------
+  //
+  // "Tutte le modifiche devono poter essere eseguite anche da cellulare: ad
+  // oggi non e' cosi', le card non riesco a modificarle."
+  //
+  // Su schermo stretto l'editor e' un foglio che copre l'86% dello schermo,
+  // col velo sopra tutto. Si apriva appena si entrava in modifica, SENZA
+  // niente di selezionato: misurato su 390x844, foglio 726px su 844 e card
+  // toccabili ZERO. Il foglio nasce per mostrare quello che hai scelto;
+  // aperto a vuoto copre solo le card che devi poter scegliere.
+  console.log("\n== MODIFICARE UNA CARD DA TELEFONO ==");
+  const tel2 = await browser.newPage({ viewport: { width: 390, height: 844 },
+    deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  tel2.on("pageerror", (e) => errors.push("PAGEERROR: " + e.message));
+  await tel2.goto("http://127.0.0.1:8899/harness.html");
+  await tel2.waitForFunction("window.__ready === true", { timeout: 15000 });
+  await tel2.evaluate((d) => { window.__DEFAULT = d; }, DEFAULT_DASH);
+  await tel2.evaluate((o) => window.__mount(JSON.parse(JSON.stringify(window.__DEFAULT)), o),
+    { pageIndex: 0, autoCompose: true });
+  await tel2.waitForTimeout(500);
+  const stato = () => tel2.evaluate(() => {
+    const mostrato = (e) => (e ? getComputedStyle(e).display !== "none" : false);
+    // Una card e' "toccabile" solo se e' davvero lei sotto il dito: con il
+    // velo davanti il conto e' zero anche se la card e' li' e si vede.
+    const toccabili = Array.from(document.querySelectorAll("article.item")).filter((a2) => {
+      const r = a2.getBoundingClientRect();
+      if (r.bottom < 4 || r.top > innerHeight - 4) return false;
+      const e = document.elementFromPoint(
+        Math.min(innerWidth - 5, Math.max(5, r.left + r.width / 2)),
+        Math.min(innerHeight - 5, Math.max(5, r.top + 12)));
+      return !!(e && a2.contains(e));
+    }).length;
+    return { foglio: mostrato(document.querySelector("aside.editor")),
+      velo: mostrato(document.querySelector(".editor-backdrop")),
+      toccabili, titolo: (document.querySelector(".editor-title h2") || {}).textContent || null };
+  });
+  await tel2.evaluate(() => document.querySelector("[data-toggle-edit]").click());
+  await tel2.waitForTimeout(400);
+  const s1 = await stato();
+  ok("in modifica, senza niente di scelto, il foglio NON copre lo schermo",
+     !s1.foglio && !s1.velo, JSON.stringify(s1));
+  ok("e le card restano toccabili: e' da li' che si sceglie cosa modificare",
+     s1.toccabili > 0, JSON.stringify(s1));
+  await tel2.evaluate(() => {
+    const b2 = document.querySelector("[data-select-card]");
+    b2.scrollIntoView({ block: "center" }); b2.click();
+  });
+  await tel2.waitForTimeout(400);
+  const s2 = await stato();
+  ok("toccando CONFIGURA il foglio si apre su QUELLA card",
+     s2.foglio && s2.velo && s2.titolo && s2.titolo !== "Struttura", JSON.stringify(s2));
+  await tel2.evaluate(() => document.querySelector("[data-close-editor]").click());
+  await tel2.waitForTimeout(400);
+  const s3 = await stato();
+  ok("chiudendolo si torna alle card, ancora in modifica",
+     !s3.foglio && s3.toccabili > 0, JSON.stringify(s3));
+  await tel2.evaluate(() => document.querySelector("[data-sheet-struttura]").click());
+  await tel2.waitForTimeout(400);
+  const s4 = await stato();
+  // La Struttura non sparisce: si apre quando la si chiede, non addosso.
+  ok("e la Struttura si apre col suo pulsante, quando la chiedi tu",
+     s4.foglio && s4.titolo === "Struttura", JSON.stringify(s4));
+  await tel2.screenshot({ path: path.resolve(__dirname, "52-phone-edit.png") });
+  await tel2.close();
+
+  // ---- scegliere un'entita' DA TELEFONO, mentre la casa parla -------------
+  //
+  // "Voglio selezionare presa cucina tra le entita', ma dopo pochi secondi si
+  // toglie l'entita' e mi va sopra la schermata della card in analisi."
+  //
+  // Qui si fa esattamente quello: telefono, editor del flusso aperto,
+  // AGGIUNGI CARICO, si sceglie una presa, e poi arrivano dieci stati come
+  // arrivano in casa. Si misura se l'entita' scelta c'e' ancora, e se il
+  // foglio e' ancora su QUELLA card. Non una schermata: due numeri e un id.
+  console.log("\n== SCEGLIERE UN'ENTITA' DA TELEFONO MENTRE ARRIVANO GLI STATI ==");
+  const tel3 = await browser.newPage({ viewport: { width: 390, height: 844 },
+    deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  tel3.on("pageerror", (e) => errors.push("PAGEERROR: " + e.message));
+  await tel3.goto("http://127.0.0.1:8899/harness.html");
+  await tel3.waitForFunction("window.__ready === true", { timeout: 15000 });
+  await tel3.evaluate((d) => { window.__DEFAULT = d; }, DEFAULT_DASH);
+  await tel3.evaluate((o) => window.__mount(JSON.parse(JSON.stringify(window.__DEFAULT)), o),
+    { pageIndex: 0, autoCompose: true, flowCard: true, selectFlow: true, editing: true, openTree: true });
+  await tel3.waitForTimeout(600);
+  const apri = await tel3.evaluate(async () => {
+    const el = window.__EL__;
+    const carichi = () => {
+      const c = el._card(el._selected.sectionId, el._selected.itemId);
+      return ((c.flow || {}).devices || []).map((d) => d.entity);
+    };
+    const prima = carichi();
+    const agg = document.querySelector('[data-flow-pick="__dev"]');
+    if (!agg) return { errore: "nessun AGGIUNGI CARICO" };
+    agg.scrollIntoView({ block: "center" }); agg.click();
+    await new Promise((r) => setTimeout(r, 250));
+    const campo = document.querySelector("[data-entity-search]");
+    if (!campo) return { errore: "nessun campo di ricerca" };
+    window.__CARICHI__ = carichi;
+    return { fase: "cerca", prima };
+  });
+  if (apri.errore) { ok("il selettore si apre", false, JSON.stringify(apri)); }
+  // Si digita davvero, tasto per tasto: e' digitando che il pannello si
+  // ridisegnava e il cursore saltava.
+  await tel3.click("[data-entity-search]");
+  await tel3.type("[data-entity-search]", "presa", { delay: 60 });
+  await tel3.waitForTimeout(350);
+  const scelta = await tel3.evaluate(async () => {
+    const el = window.__EL__;
+    const carichi = window.__CARICHI__;
+    const righe = Array.from(document.querySelectorAll("[data-pick-entity]"));
+    if (!righe.length) return { errore: "nessun risultato per 'presa'" };
+    const riga = righe.find((r) => !carichi().includes(r.getAttribute("data-pick-entity"))) || righe[0];
+    const scelto = riga.getAttribute("data-pick-entity");
+    riga.click();
+    await new Promise((r) => setTimeout(r, 250));
+    const subito = carichi();
+    // Dieci stati in due secondi, come una casa con due prese che misurano.
+    const storia = [];
+    for (let i = 0; i < 10; i += 1) {
+      const h = el._hass;
+      const nuovo = Object.assign({}, h, { states: Object.assign({}, h.states) });
+      const k = Object.keys(nuovo.states).filter((x) => x.startsWith("sensor."))[i % 4];
+      nuovo.states[k] = Object.assign({}, nuovo.states[k], { state: String(100 + i) });
+      el.hass = nuovo;
+      await new Promise((r) => setTimeout(r, 200));
+      storia.push(carichi().includes(scelto));
+    }
+    const foglio = document.querySelector("aside.editor");
+    return { scelto, subito, storia,
+      ancora: carichi().includes(scelto),
+      selezione: el._selected ? el._selected.itemId : null,
+      foglioAperto: !!foglio && getComputedStyle(foglio).display !== "none",
+      titolo: (document.querySelector(".editor-title h2") || {}).textContent || null };
+  });
+  ok("il selettore si apre e l'entita' scelta entra subito nella card",
+     scelta.subito && scelta.subito.includes(scelta.scelto), JSON.stringify(scelta));
+  ok("e dieci stati di fila non la tolgono, nemmeno per un giro",
+     scelta.storia && scelta.storia.every(Boolean) && scelta.ancora, JSON.stringify(scelta));
+  ok("il foglio e' rimasto su QUELLA card, non e' tornato alle card",
+     scelta.foglioAperto && scelta.selezione === "flowcard", JSON.stringify(scelta));
+  await tel3.screenshot({ path: path.resolve(__dirname, "53-phone-pick.png") });
+  await tel3.close();
+
   console.log("\n" + (errors.length ? "ERRORS:\n" + errors.join("\n") : "nessun errore console/pagina"));
   console.log(pass + " passati, " + fail + " falliti");
   await browser.close();

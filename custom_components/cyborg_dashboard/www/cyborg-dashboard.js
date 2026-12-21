@@ -2738,6 +2738,14 @@ class CyborgDashboard extends HTMLElement {
     this._registryLoading = false;
     this._drag = null;          // active room drag
     this._flowSlot = null;      // which energy-flow slot the picker is filling
+    // Su schermo stretto l'editor e' un foglio che copre l'86% dello schermo.
+    // Senza niente di selezionato non ha niente da mostrare se non la
+    // Struttura, e intanto copre le card: da telefono, entrare in modifica
+    // rendeva le card IRRAGGIUNGIBILI. Misurato su 390x844: foglio 726px su
+    // 844, velo su tutto lo schermo, card toccabili ZERO.
+    // Questo flag e' il solo caso in cui il foglio si apre senza selezione:
+    // quando lo si chiede apposta col pulsante STRUTTURA.
+    this._sheetStruttura = false;
     this._flowOpen = {};        // per-card: is the load sub-tree expanded?
     this._wizard = null;        // {cardId, step} guided energy setup
     this._mapWizard = null;     // {step, rooms[]} guided 3D map setup
@@ -14631,6 +14639,7 @@ class CyborgDashboard extends HTMLElement {
                     <button class="secondary" data-add-comfort title="Scorciatoia: temperatura e umidità stanza per stanza. L'elenco completo dei modelli è in SEZIONE."><ha-icon icon="mdi:home-thermometer"></ha-icon> TEMPERATURE</button>
                     <button class="secondary" data-add-thermostat title="Scorciatoia: termostati e condizionatori, coi comandi. L'elenco completo dei modelli è in SEZIONE."><ha-icon icon="mdi:thermostat-box"></ha-icon> CLIMA</button>
                     <button class="secondary" data-add-section><ha-icon icon="mdi:plus-box-outline"></ha-icon> SEZIONE</button>`}
+               <button class="secondary solo-stretto" data-sheet-struttura><ha-icon icon="mdi:page-layout-sidebar-left"></ha-icon> STRUTTURA</button>
                <button data-save class="${this._dirty ? "urgent" : ""}"><ha-icon icon="mdi:content-save"></ha-icon> SALVA</button>` : ""}
             <button class="secondary" data-toggle-edit>
               <ha-icon icon="${this._editing ? "mdi:eye-outline" : "mdi:pencil-outline"}"></ha-icon>
@@ -14639,7 +14648,7 @@ class CyborgDashboard extends HTMLElement {
           </div>
         </header>
         ${tabs}
-        <div class="workspace ${this._editing ? "editing" : ""}">
+        <div class="workspace ${this._editing ? "editing" : ""}${this._editing && !this._selected && !this._sheetStruttura ? " libera" : ""}">
           <main>${body}</main>
           ${this._editing && !kiosk ? `<div class="editor-backdrop" data-editor-backdrop></div>${this._renderEditor()}` : ""}
         </div>
@@ -14783,6 +14792,7 @@ class CyborgDashboard extends HTMLElement {
       }
       this._editing = !this._editing;
       this._selected = null;
+      this._sheetStruttura = false;
       this._touch();
     };
     const save = q("[data-save]");
@@ -14930,12 +14940,23 @@ class CyborgDashboard extends HTMLElement {
       el.onclick = () => {
         // On a phone the sheet covers the page, so closing it with nothing
         // selected has to leave edit mode entirely or the user is stuck.
-        if (this._selected) this._selected = null; else this._editing = false;
+        // Tre stati, non due: foglio della Struttura aperto -> si chiude e si
+        // torna alle card; una card selezionata -> si deseleziona; niente
+        // selezionato -> si esce dalla modifica.
+        if (this._sheetStruttura) this._sheetStruttura = false;
+        else if (this._selected) this._selected = null;
+        else this._editing = false;
         this._touch();
       };
     });
     const backdrop = q("[data-editor-backdrop]");
-    if (backdrop) backdrop.onclick = () => { this._selected = null; this._touch(); };
+    if (backdrop) backdrop.onclick = () => {
+      this._selected = null; this._sheetStruttura = false; this._touch();
+    };
+    const sheetStr = q("[data-sheet-struttura]");
+    if (sheetStr) sheetStr.onclick = () => {
+      this._selected = null; this._sheetStruttura = true; this._touch();
+    };
 
     // --- page + theme
     all("[data-page-prop]").forEach((el) => {
@@ -20372,7 +20393,19 @@ button.cs-leg{cursor:pointer}
   .editor{position:fixed;left:0;right:0;bottom:0;top:auto;z-index:41;max-height:86vh;overflow-y:auto;overscroll-behavior:contain;border-radius:22px 22px 0 0;border-bottom:0;padding:8px 16px calc(20px + env(safe-area-inset-bottom));box-shadow:0 -24px 60px rgba(0,0,0,.6);animation:cySheet .24s cubic-bezier(.32,.72,0,1)}
   .editor-handle{display:block;width:42px;height:4px;margin:6px auto 10px;border-radius:99px;background:color-mix(in srgb,var(--accent) 45%,transparent);cursor:pointer}
   .editor-title{position:sticky;top:0;z-index:2;margin:0 -16px 4px;padding:6px 16px 12px;background:linear-gradient(180deg,var(--card-background-color) 78%,transparent)}
+  /* MODIFICA senza niente di selezionato: il foglio NON si apre.
+     Il foglio esiste per mostrare quello che hai scelto; aprirlo a vuoto
+     copriva l'86% dello schermo con il velo sopra le card, e da telefono non
+     si riusciva piu' a toccare una card per configurarla. Qui le card restano
+     in chiaro e toccabili, e la Struttura si apre col suo pulsante. */
+  .workspace.editing.libera>.editor,
+  .workspace.editing.libera>.editor-backdrop{display:none}
 }
+/* Il pulsante STRUTTURA serve solo dove l'editor e' un foglio: sul desktop
+   la Struttura e' gia' li' nella colonna di destra, e un pulsante che apre
+   quello che e' gia' aperto e' rumore. */
+.solo-stretto{display:none}
+@media(max-width:1200px){.solo-stretto{display:inline-flex}}
 @keyframes cySheet{from{transform:translateY(100%)}to{transform:translateY(0)}}
 @media(max-width:820px){.shell{padding:14px 14px 40px}.grid{grid-template-columns:repeat(6,minmax(0,1fr))}.item{grid-column:span 6!important}.top{align-items:flex-start}}
 `;
@@ -20437,7 +20470,7 @@ if (!customElements.get("cyborg-dashboard-card")) {
  * document.currentScript is null for modules and import.meta is a syntax error
  * outside one, so neither survives both loading paths and the test harness.
  */
-const CYBORG_BUILD = "0.79.0";
+const CYBORG_BUILD = "0.80.0";
 
 if (typeof window !== "undefined") {
   // First copy to load wins the element name; record which one that was.

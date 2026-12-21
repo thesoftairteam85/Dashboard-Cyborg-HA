@@ -4,6 +4,57 @@ Tutte le modifiche rilevanti a questo progetto sono elencate qui, più recenti
 in cima. Formato libero, in italiano, pensato per un riepilogo rapido prima
 di aggiornare via HACS — non un changelog automatico.
 
+## [0.80.0] - 2026-12-21
+
+«Tutte le modifiche devono poter essere eseguite anche da cellulare: ad oggi
+non è così, le card non riesco a modificarle.» Non era una difficoltà: era
+**impossibile**. Misurato su uno schermo da 390×844, in modifica le card
+toccabili erano **zero**.
+
+### Il foglio che si apriva a vuoto
+
+Su schermo stretto (sotto i 1200px) l'editor non è la colonna di destra del
+desktop: è un **foglio** che sale dal basso e copre l'86% dello schermo, con
+un velo scuro sopra tutto il resto. Fin qui è giusto — è il modo in cui si
+configura una cosa su un telefono.
+
+Lo sbaglio era **quando** si apriva: appena si entrava in modifica, *senza
+niente di selezionato*. E un foglio aperto a vuoto non ha niente da mostrare
+se non la Struttura della pagina, mentre intanto copre esattamente le card
+che devi poter toccare per sceglierne una.
+
+Da telefono quindi: tocchi MODIFICA, lo schermo si riempie di Struttura, e
+sotto ci sono le tue card che non raggiungi più. L'unica via era uscire dalla
+modifica. **Il foglio esiste per mostrare quello che hai scelto; aperto a
+vuoto copre solo quello che devi scegliere.**
+
+### Cosa è cambiato
+
+- In modifica **senza niente di selezionato** il foglio e il velo non si
+  aprono: le card restano in chiaro e toccabili, ognuna col suo CONFIGURA.
+- Si tocca CONFIGURA su una card → il foglio sale **su quella card**.
+- Chiudendolo si torna alle card, **ancora in modifica**: tre stati, non due
+  (foglio Struttura aperto → si chiude; card selezionata → si deseleziona;
+  niente selezionato → si esce dalla modifica).
+- La Struttura della pagina — titolo, icona, tema, ordine delle pagine — non
+  sparisce: ha il suo pulsante **STRUTTURA** nella barra, e si apre quando la
+  chiedi tu. Il pulsante compare solo sotto i 1200px: sul desktop la
+  Struttura è già nella colonna di destra, e un pulsante che apre quello che
+  è già aperto è rumore.
+
+### Le misure, non le impressioni
+
+Il difetto è stato reinserito apposta per verificare che la prova lo vedesse:
+con il foglio che si riapre a vuoto, `card toccabili: 0`, foglio 726px su 844,
+velo su tutto lo schermo — e tre asserzioni rosse.
+
+Cinque nuove asserzioni per il foglio, e tre per lo scenario che aveva
+descritto a parte: telefono, editor del Flusso energetico, AGGIUNGI CARICO,
+si cerca «presa» digitando tasto per tasto, si sceglie, e poi arrivano **dieci
+stati di fila in due secondi** come in una casa vera. L'entità scelta non si
+toglie per nessuno dei dieci giri e il foglio resta su quella card.
+`tests/visual/shoot.js`: 505 → **513** asserzioni.
+
 ## [0.79.0] - 2026-12-06
 
 «Carico sulla dashboard la presa ufficio, me la salva, e dopo un po' me la
