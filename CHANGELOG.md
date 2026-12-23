@@ -4,6 +4,24 @@ Tutte le modifiche rilevanti a questo progetto sono elencate qui, più recenti
 in cima. Formato libero, in italiano, pensato per un riepilogo rapido prima
 di aggiornare via HACS — non un changelog automatico.
 
+## [0.81.1] - 2026-12-23
+
+«Non deve vedere gli helper come dispositivi accesi.» La card **Attivi ora**
+contava come prese accese anche gli aiutanti, le app di Home Assistant e le
+impostazioni: su 23 voci accese, 11 non erano dispositivi.
+
+- **Fuori da soli**: gli aiutanti (`input_boolean`), le app (piattaforma
+  `hassio`), gli interruttori con `entity_category` e quelli che sono una
+  funzione di un altro dispositivo — la luce infrarossa di una videocamera,
+  l'autoplay di una cassa. L'ultima regola serve perché EZVIZ non dichiara la
+  categoria. Una presa (`device_class: outlet`) resta sempre una presa.
+- **Niente sparisce in silenzio**: nell'editor le voci scartate restano in
+  elenco con scritto il perché, e l'occhio le rimette (campo `include`).
+- **Spegnere tutte le prese vuole due tocchi**, e il secondo dice quante sono.
+  Lo stesso pulsante spegneva anche il suono della sirena e il server della
+  musica; fra le prese vere c'è quella del modem. Finché il registro non è
+  caricato il pulsante non compare.
+
 ## [0.81.0] - 2026-12-23
 
 Il trasloco a **Ghisalba**: «aggiorna la dashboard e tutte le regole

@@ -2682,6 +2682,63 @@ console.log("\n== 23. AZIONE AL TOCCO, ROTAZIONE, SEZIONI-PAGINA ==");
   ok("l'editor dice quanti sono visibili", ed.includes("visibili su"));
   actCard.exclude = [];
 
+  // -- acceso non vuol dire dispositivo (0.81.1) --
+  {
+    const regPrima = el._registry;
+    const nuovi = {
+      "input_boolean.nabu_riprendi": S("on", { friendly_name: "NABU riprendi musica" }),
+      "switch.music_server": S("on", { friendly_name: "Music Assistant" }),
+      "switch.sirena_suono": S("on", { friendly_name: "Sirena suono" }),
+      "switch.cam_infrarossi": S("on", { friendly_name: "Luce infrarossa", device_class: "switch" }),
+      "camera.cam": S("idle", { friendly_name: "Videocamera" }),
+      "switch.modem": S("on", { friendly_name: "Presa modem", device_class: "outlet" }),
+      "media_player.presa_audio": S("idle", { friendly_name: "Cassa con presa" }),
+      "switch.asciugatrice": S("on", { friendly_name: "Presa asciugatrice" }),
+    };
+    Object.assign(states, nuovi);
+    el._registry = { areas: [], byArea: {}, entityArea: {}, orphans: [], deviceName: {},
+      platform: { "switch.music_server": "hassio" },
+      category: { "switch.sirena_suono": "config" },
+      entityDevice: { "switch.cam_infrarossi": "d1", "camera.cam": "d1",
+        "switch.modem": "d2", "media_player.presa_audio": "d2" },
+      deviceEntities: { d1: ["switch.cam_infrarossi", "camera.cam"],
+        d2: ["switch.modem", "media_player.presa_audio"] } };
+    const c = { id: "ac10", type: "active", domains: [], max: 30, exclude: [], include: [], row_action: "toggle" };
+    const ids = () => el._activeEntities(c).map((r) => r.id);
+    ok("un aiutante non e' un dispositivo acceso", !ids().includes("input_boolean.nabu_riprendi"));
+    ok("un'app di Home Assistant nemmeno", !ids().includes("switch.music_server"));
+    ok("un'impostazione dichiarata nemmeno", !ids().includes("switch.sirena_suono"));
+    ok("la funzione di una videocamera nemmeno, anche senza categoria", !ids().includes("switch.cam_infrarossi"));
+    ok("le prese vere restano", ids().includes("switch.asciugatrice") && ids().includes("switch.modem"), ids().join());
+    c.domains = ["input_boolean", "switch"];
+    ok("una card salvata coi vecchi domini non rimette gli aiutanti", !ids().includes("input_boolean.nabu_riprendi"));
+    c.domains = [];
+    const ed2 = el._activeExcludeEditor(c);
+    ok("l'editor dice perche' una voce e' fuori",
+       ed2.includes("aiutante") && ed2.includes("app di Home Assistant") && ed2.includes("impostazione"));
+    el._setActiveShown(c, ["input_boolean.nabu_riprendi"], true);
+    ok("l'utente puo' rimettere un aiutante", ids().includes("input_boolean.nabu_riprendi") && c.include.length === 1);
+    el._setActiveShown(c, ["input_boolean.nabu_riprendi"], false);
+    ok("e toglierlo senza lasciare tracce", c.include.length === 0 && c.exclude.length === 0);
+    el._setActiveShown(c, ["switch.modem"], false);
+    ok("togliere una presa vera scrive l'esclusione", c.exclude.join() === "switch.modem" && !ids().includes("switch.modem"));
+    el._setActiveShown(c, ["switch.modem"], true);
+
+    const carichi = () => el._activeGroups(c).find((g) => g.group.k === "carichi");
+    ok("il pulsante delle prese al primo tocco non e' armato", !el._activeOffButton(c, carichi()).includes("armed"));
+    const chiave = el._delKey("act-off", c.id, "carichi");
+    ok("il primo tocco chiede conferma", el._confirmed(chiave) === false
+       && el._activeOffButton(c, carichi()).includes("SPEGNI " + carichi().rows.length + "?"));
+    ok("il secondo esegue", el._confirmed(chiave) === true);
+    const conReg = el._registry;
+    el._registry = null;
+    ok("senza registro il pulsante delle prese non c'e'", el._activeOffButton(c, carichi()) === "");
+    el._registry = { ...conReg, error: true };
+    ok("nemmeno col registro in errore", el._activeOffButton(c, carichi()) === "");
+    el._registry = regPrima;
+    for (const id of Object.keys(nuovi)) delete states[id];
+  }
+
   // -- rotazione della stanza --
   el._dashboard = { version: 6, revision: 0, theme: { accent: "#00e5ff" }, vehicles: [], pages: [
     { id: "map", type: "floorplan", title: "Mappa", icon: "mdi:floor-plan",

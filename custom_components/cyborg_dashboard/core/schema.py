@@ -569,6 +569,11 @@ def normalize_item(item: dict[str, Any], index: int) -> dict[str, Any]:
         exclude = result.get("exclude")
         result["exclude"] = ([e for e in exclude if isinstance(e, str) and "." in e][:400]
                              if isinstance(exclude, list) else [])
+        # The opposite list: helpers, apps and device settings are left out by
+        # the panel on its own, and this is how the user overrules it.
+        include = result.get("include")
+        result["include"] = ([e for e in include if isinstance(e, str) and "." in e][:400]
+                             if isinstance(include, list) else [])
         domains = result.get("domains")
         result["domains"] = [d for d in domains if isinstance(d, str)] if isinstance(domains, list) else []
         try:

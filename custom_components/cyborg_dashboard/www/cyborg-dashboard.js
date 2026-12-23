@@ -770,6 +770,18 @@ const ACTIVE_DOMAINS = {
 };
 
 /**
+ * Un `switch` che sta sullo stesso dispositivo di una di queste cose non e' una
+ * presa: e' una funzione di quella cosa. La luce infrarossa di una videocamera,
+ * l'autoplay di una cassa, lo svuotamento di un robot. Alcune integrazioni lo
+ * dichiarano con entity_category; EZVIZ, verificato, no.
+ */
+const SETTING_HOSTS = new Set(["camera", "media_player", "vacuum", "lawn_mower",
+  "assist_satellite", "climate", "humidifier", "water_heater"]);
+
+/** Perche' una voce accesa non e' un dispositivo acceso, detto a parole. */
+const NOT_DEVICE_WORDS = { helper: "aiutante", app: "app di Home Assistant", setting: "impostazione" };
+
+/**
  * "Attivi ora", grouped by what being active actually *means*.
  *
  * A flat list mixing a dimmed lamp, an open shutter, a heat pump in dry mode
@@ -4322,13 +4334,16 @@ class CyborgDashboard extends HTMLElement {
       const entityDevice = {};
       const deviceEntities = {};
       const category = {};
+      const platform = {};
       for (const e of entities || []) {
+        // Prima del filtro sui nascosti: "che cos'e'" vale anche per loro.
+        if (e.platform) platform[e.entity_id] = e.platform;
+        if (e.entity_category) category[e.entity_id] = e.entity_category;
         if (e.disabled_by || e.hidden_by) continue;
         if (e.device_id) {
           entityDevice[e.entity_id] = e.device_id;
           (deviceEntities[e.device_id] = deviceEntities[e.device_id] || []).push(e.entity_id);
         }
-        if (e.entity_category) category[e.entity_id] = e.entity_category;
         const area = e.area_id || (e.device_id ? deviceArea[e.device_id] : null);
         if (!area) {
           // Not a failure: Home Assistant simply has no area for this one,
@@ -4349,10 +4364,10 @@ class CyborgDashboard extends HTMLElement {
       for (const [aid, ids] of Object.entries(byArea)) {
         for (const id of ids) entityArea[id] = areaName[aid] || aid;
       }
-      this._registry = { areas: areas || [], byArea, entityArea, category,
+      this._registry = { areas: areas || [], byArea, entityArea, category, platform,
         entityDevice, deviceEntities, deviceName, orphans };
     } catch (err) {
-      this._registry = { areas: [], byArea: {}, entityArea: {}, category: {},
+      this._registry = { areas: [], byArea: {}, entityArea: {}, category: {}, platform: {},
         entityDevice: {}, deviceEntities: {}, deviceName: {}, orphans: [], error: true };
     }
     this._registryLoading = false;
@@ -6634,13 +6649,15 @@ class CyborgDashboard extends HTMLElement {
    * whole device at a time.
    */
   _activeExcludeEditor(card) {
-    const exclude = new Set(card.exclude || []);
     const include = Array.isArray(card.domains) && card.domains.length
       ? card.domains : Object.keys(ACTIVE_DOMAINS);
     const reg = this._registry || {};
+    // Cio' che la card scarta da sola resta in elenco, con scritto il perche':
+    // un filtro che non si puo' ne' vedere ne' contraddire e' una trappola.
+    const isShown = (id) => this._isActiveShown(card, id);
     const candidates = Object.keys(this._hass.states).filter((id) => {
       const d = domainOf(id);
-      if (!ACTIVE_DOMAINS[d] || !include.includes(d)) return false;
+      if (!ACTIVE_DOMAINS[d] || !(include.includes(d) || d === "input_boolean")) return false;
       const st = this._hass.states[id];
       return st.state !== "unavailable" && st.state !== "unknown";
     });
@@ -6656,15 +6673,15 @@ class CyborgDashboard extends HTMLElement {
     }
     const rows = Array.from(groups.values())
       .sort((a, b) => (b.ids.length - a.ids.length) || a.label.localeCompare(b.label));
-    const shownCount = candidates.filter((id) => !exclude.has(id)).length;
+    const shownCount = candidates.filter(isShown).length;
 
     return `<div class="room-vis-head">
         <span>${shownCount} visibili su ${candidates.length}</span>
-        <button class="mini" data-active-vis-all><ha-icon icon="mdi:eye"></ha-icon> MOSTRA TUTTI</button>
+        <button class="mini" data-active-vis-all title="Torna alla scelta automatica"><ha-icon icon="mdi:restore"></ha-icon> RIPRISTINA</button>
       </div>
       <div class="room-entities" data-keep-scroll="active-exclude">
         ${rows.map((g) => {
-          const allHidden = g.ids.every((id) => exclude.has(id));
+          const allHidden = !g.ids.some(isShown);
           return `${g.ids.length > 1 ? `<div class="dev-group-head">
               <strong>${esc(g.label)}</strong>
               <button class="mini" data-active-dev="${esc(g.ids.join("|"))}" title="${allHidden ? "Mostra tutto il dispositivo" : "Nascondi tutto il dispositivo"}">
@@ -6672,11 +6689,12 @@ class CyborgDashboard extends HTMLElement {
             </div>` : ""}
             ${g.ids.map((id) => {
               const st = this._hass.states[id];
-              const shown = !exclude.has(id);
+              const shown = isShown(id);
+              const why = NOT_DEVICE_WORDS[this._notDevice(id)] || "";
               const on = ON_STATES.has(st.state);
               return `<div class="room-ent${shown ? "" : " hidden"}">
                 <ha-icon icon="${esc(autoIcon(id, st))}"></ha-icon>
-                <span>${esc(st.attributes.friendly_name || id)}</span>
+                <span>${esc(st.attributes.friendly_name || id)}${why ? ` <small>· ${esc(why)}</small>` : ""}</span>
                 ${on ? '<em class="room-ent-pos" title="Acceso adesso">●</em>' : ""}
                 <button class="mini" data-active-vis="${esc(id)}" title="${shown ? "Nascondi" : "Mostra"}">
                   <ha-icon icon="${shown ? "mdi:eye" : "mdi:eye-off"}"></ha-icon></button>
@@ -6699,16 +6717,65 @@ class CyborgDashboard extends HTMLElement {
     return (this._registry && this._registry.entityArea && this._registry.entityArea[entityId]) || "";
   }
 
+  /**
+   * Perche' questa entita' NON e' un dispositivo acceso, o null se lo e'.
+   *
+   * "Acceso" in Home Assistant vuol dire due cose diverse: una lavatrice che
+   * gira e una casella spuntata. Un input_boolean e' sempre la seconda, un
+   * `switch` puo' essere entrambe. Metterle insieme non e' solo brutto: il
+   * pulsante di spegnimento del gruppo le spegne insieme, e fra le "prese"
+   * c'erano il suono della sirena e il server della musica.
+   *
+   * Solo switch e aiutanti: luci, clima e tapparelle sono cio' che dicono.
+   */
+  _notDevice(id) {
+    const d = domainOf(id);
+    if (d === "input_boolean") return "helper";
+    if (d !== "switch") return null;
+    const reg = this._registry || {};
+    if ((reg.platform || {})[id] === "hassio") return "app";
+    if ((reg.category || {})[id]) return "setting";
+    const st = this._hass.states[id];
+    if (st && st.attributes.device_class === "outlet") return null;
+    const dev = (reg.entityDevice || {})[id];
+    const mates = dev ? ((reg.deviceEntities || {})[dev] || []) : [];
+    return mates.some((m) => SETTING_HOSTS.has(domainOf(m))) ? "setting" : null;
+  }
+
+  /** Scelta dell'utente prima, regola automatica poi. */
+  _isActiveShown(card, id) {
+    if ((card.exclude || []).includes(id)) return false;
+    return (card.include || []).includes(id) || !this._notDevice(id);
+  }
+
+  /** Mostra o nasconde, scrivendo solo dove la regola da sola non basta. */
+  _setActiveShown(card, ids, shown) {
+    const exclude = new Set(card.exclude || []), include = new Set(card.include || []);
+    for (const id of ids) {
+      exclude.delete(id); include.delete(id);
+      const auto = !this._notDevice(id);
+      if (shown && !auto) include.add(id);
+      if (!shown && auto) exclude.add(id);
+    }
+    card.exclude = Array.from(exclude);
+    card.include = Array.from(include);
+  }
+
+  /** Il registro serve a distinguere: senza, meglio non spegnere alla cieca. */
+  _canTellDevices() { return !!this._registry && !this._registry.error; }
+
   /** Everything currently running, newest change first. */
   _activeEntities(item) {
     const include = Array.isArray(item.domains) && item.domains.length
       ? item.domains : Object.keys(ACTIVE_DOMAINS);
     const exclude = new Set(item.exclude || []);
+    const forced = new Set(item.include || []);
     const out = [];
     for (const id of Object.keys(this._hass.states)) {
       const d = domainOf(id);
       const test = ACTIVE_DOMAINS[d];
-      if (!test || !include.includes(d) || exclude.has(id)) continue;
+      if (!test || exclude.has(id)) continue;
+      if (!forced.has(id) && (!include.includes(d) || this._notDevice(id))) continue;
       const st = this._hass.states[id];
       if (st.state === "unavailable" || st.state === "unknown") continue;
       if (!test(st)) continue;
@@ -6804,6 +6871,24 @@ class CyborgDashboard extends HTMLElement {
     });
   }
 
+  /**
+   * Il pulsante che spegne un gruppo intero.
+   *
+   * Le prese vogliono due tocchi, le altre uno. Una luce spenta per sbaglio si
+   * riaccende; fra le prese ci sono il modem e la cucina, e spento il modem il
+   * pannello da cui rimediare non risponde piu'. Il secondo tocco dice quante
+   * se ne spengono. Senza registro il pulsante non c'e' proprio.
+   */
+  _activeOffButton(item, g) {
+    if (!g.group.off) return "";
+    const plugs = g.group.k === "carichi";
+    if (plugs && !this._canTellDevices()) return "";
+    const armed = plugs && this._isArmed(this._delKey("act-off", item.id, g.group.k));
+    return `<button class="act-off${armed ? " armed" : ""}" data-act-off="${esc(g.group.k)}" data-act-card="${esc(item.id || "")}"
+      title="${armed ? "Tocca ancora per confermare" : "Spegni tutto in questo gruppo"}"><ha-icon icon="mdi:power"></ha-icon>${
+      armed ? `<span>SPEGNI ${g.rows.length}?</span>` : ""}</button>`;
+  }
+
   /** The same list, split into the groups a person actually thinks in. */
   _activeGroups(item) {
     const rows = this._activeEntities(item);
@@ -6855,7 +6940,7 @@ class CyborgDashboard extends HTMLElement {
           <ha-icon icon="${esc(g.group.icon)}"></ha-icon>
           <strong>${esc(g.group.l)}</strong>
           <em>${g.rows.length}</em>
-          ${g.group.off ? `<button class="act-off" data-act-off="${esc(g.group.k)}" data-act-card="${esc(item.id || "")}" title="Spegni tutto in questo gruppo"><ha-icon icon="mdi:power"></ha-icon></button>` : ""}
+          ${this._activeOffButton(item, g)}
         </header>
         ${shown.map((r) => {
           const area = this._areaOf(r.id);
@@ -13199,7 +13284,7 @@ class CyborgDashboard extends HTMLElement {
       return `<div class="section">
         <strong>COSA CONSIDERARE ATTIVO</strong>
         <span class="hint">Un clima acceso, una tapparella aperta e una luce accesa sono tutti "attivi": scegli quali contano per te.</span>
-        <div class="dom-grid">${Object.keys(ACTIVE_DOMAINS).map((d) =>
+        <div class="dom-grid">${Object.keys(ACTIVE_DOMAINS).filter((d) => d !== "input_boolean").map((d) =>
           `<button type="button" class="dom-chip ${chosen.includes(d) ? "on" : ""}" data-active-domain="${esc(d)}">
              <ha-icon icon="${esc(DOMAIN_ICONS[d] || "mdi:shape-outline")}"></ha-icon>${esc(DOMAIN_LABELS[d] || d)}</button>`).join("")}
         </div>
@@ -13208,7 +13293,7 @@ class CyborgDashboard extends HTMLElement {
       </div>
       <div class="section">
         <strong>QUALI DISPOSITIVI</strong>
-        <span class="hint">Scegli uno per uno cosa vedere. Un interruttore che in realtà è una funzione di una videocamera — luce infrarossa, registrazione, modalità silenziosa — è tecnicamente "acceso" ma non è un dispositivo di casa: toglilo e non torna più.</span>
+        <span class="hint">Scegli uno per uno cosa vedere. Aiutanti, app di Home Assistant e impostazioni — la luce infrarossa di una videocamera, il suono di una sirena — sono tecnicamente "accesi" ma non sono dispositivi: restano fuori da soli. Se ne vuoi vedere uno, tocca l'occhio.</span>
         ${this._activeExcludeEditor(card)}
       </div>`;
     }
@@ -15797,8 +15882,7 @@ class CyborgDashboard extends HTMLElement {
       el.onclick = () => {
         if (!card) return;
         const id = el.getAttribute("data-active-vis");
-        const cur = Array.isArray(card.exclude) ? card.exclude.slice() : [];
-        card.exclude = cur.includes(id) ? cur.filter((x) => x !== id) : cur.concat([id]);
+        this._setActiveShown(card, [id], !this._isActiveShown(card, id));
         this._touch();
       };
     });
@@ -15806,15 +15890,12 @@ class CyborgDashboard extends HTMLElement {
       el.onclick = () => {
         if (!card) return;
         const ids = el.getAttribute("data-active-dev").split("|");
-        const cur = new Set(Array.isArray(card.exclude) ? card.exclude : []);
-        const allHidden = ids.every((id) => cur.has(id));
-        for (const id of ids) { if (allHidden) cur.delete(id); else cur.add(id); }
-        card.exclude = Array.from(cur);
+        this._setActiveShown(card, ids, !ids.some((id) => this._isActiveShown(card, id)));
         this._touch();
       };
     });
     const activeVisAll = q("[data-active-vis-all]");
-    if (activeVisAll && card) activeVisAll.onclick = () => { card.exclude = []; this._touch(); };
+    if (activeVisAll && card) activeVisAll.onclick = () => { card.exclude = []; card.include = []; this._touch(); };
 
     all("[data-room-group]").forEach((el) => {
       el.onclick = () => {
@@ -16900,6 +16981,10 @@ class CyborgDashboard extends HTMLElement {
           || this._selectedCard();
         const group = ACTIVE_GROUPS.find((g) => g.k === el.getAttribute("data-act-off"));
         if (!group || !group.off) return;
+        if (group.k === "carichi") {
+          if (!this._canTellDevices()) return;
+          if (!this._confirmed(this._delKey("act-off", el.getAttribute("data-act-card"), group.k))) return;
+        }
         const ids = this._activeEntities(card || {})
           .filter((r) => group.domains.includes(domainOf(r.id)))
           .map((r) => r.id);
@@ -18799,6 +18884,8 @@ button.mini.danger.armed ha-icon{color:#fff}
 .act-off{padding:3px 5px;border-radius:7px;background:transparent;border:1px solid color-mix(in srgb,var(--gc) 30%,transparent);color:var(--gc);opacity:.6}
 .act-off:hover{opacity:1;background:color-mix(in srgb,var(--gc) 16%,transparent)}
 .act-off ha-icon{--mdc-icon-size:13px;display:block}
+.act-off.armed{opacity:1;display:inline-flex;align-items:center;gap:5px;color:#ff3d71;border-color:#ff3d71;background:color-mix(in srgb,#ff3d71 16%,transparent)}
+.act-off.armed span{font-size:9px;font-weight:800;letter-spacing:.8px;white-space:nowrap}
 .act-icon{display:grid;place-items:center;width:28px;height:28px;flex-shrink:0;padding:0;border-radius:8px;background:transparent;border:1px solid transparent;color:inherit}
 .act-icon:hover{background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.18)}
 .act-icon ha-icon{--mdc-icon-size:17px;display:block}
@@ -20513,7 +20600,7 @@ if (!customElements.get("cyborg-dashboard-card")) {
  * document.currentScript is null for modules and import.meta is a syntax error
  * outside one, so neither survives both loading paths and the test harness.
  */
-const CYBORG_BUILD = "0.81.0";
+const CYBORG_BUILD = "0.81.1";
 
 if (typeof window !== "undefined") {
   // First copy to load wins the element name; record which one that was.

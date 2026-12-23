@@ -465,6 +465,9 @@ assert "row_action" not in schema.normalize_item({"type": "sensor", "entity_id":
 exc = schema.normalize_item({"type": "active", "exclude": ["switch.a", 7, "", "light.b"]}, 0)
 assert exc["exclude"] == ["switch.a", "light.b"]
 assert schema.normalize_item({"type": "active"}, 0)["exclude"] == []
+inc = schema.normalize_item({"type": "active", "include": ["input_boolean.a", 7, "x"]}, 0)
+assert inc["include"] == ["input_boolean.a"]
+assert schema.normalize_item({"type": "active", "include": "no"}, 0)["include"] == []
 assert schema.normalize_item({"type": "active", "exclude": "no"}, 0)["exclude"] == []
 assert schema.normalize_item(exc, 0) == exc
 
