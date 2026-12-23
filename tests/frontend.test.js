@@ -1863,6 +1863,54 @@ ok("un bidone doppio entra una volta sola",
    wasteImport(JSON.stringify({ kinds: [{ k: "a", l: "Primo" }, { k: "a", l: "Secondo" }],
      rules: [{ kinds: ["a"], days: [1] }] })).kinds.length === 1);
 
+// --- 58b-bis. Lo schema di un comune porta le sue feste --------------------
+// Il trasloco a Ghisalba: un calendario comunale completo ha i suoi recuperi
+// festivi, e importare le regole senza le feste vuol dire importare un
+// calendario sbagliato proprio quei giorni.
+const GH = JSON.parse(fs.readFileSync("tests/fixtures/raccolta-ghisalba.json", "utf8"));
+const ghSbagliati = Object.entries(GH.atteso).filter(([g, attesi]) =>
+  [...wasteDayKinds(GH.card, g)].sort().join() !== attesi.join());
+ok("Ghisalba: i 16 giorni di dicembre come li elenca il Comune (lo stesso campione del Python)",
+   ghSbagliati.length === 0, JSON.stringify(ghSbagliati.slice(0, 3)));
+const conFeste = wasteImport(JSON.stringify(Object.assign({}, GH.card, {
+  exceptions: { "2027-01-06": [], "2027-01-07": ["carta", "vetro", "fantasma"], "2027-02-30": ["carta"] },
+  remind_at: "19:30", expose_by: "05:30" })));
+ok("le eccezioni dello schema entrano", !!conFeste && !!conFeste.exceptions
+   && conFeste.exceptions["2027-01-06"] && conFeste.exceptions["2027-01-06"].length === 0);
+ok("una festa che nomina un bidone inesistente lo perde, come le regole",
+   conFeste.exceptions["2027-01-07"].join() === "carta,vetro");
+ok("una data impossibile non diventa una festa invisibile", !("2027-02-30" in conFeste.exceptions));
+ok("e la festa vince sulla regola: il 6 gennaio non esce niente",
+   wasteDayKinds(conFeste, "2027-01-06").length === 0
+   && wasteDayKinds(conFeste, "2027-01-07").join() === "carta,vetro");
+ok("l'orario dell'avviso e quello di esposizione viaggiano con lo schema",
+   conFeste.remind_at === "19:30" && conFeste.expose_by === "05:30");
+const senzaFeste = wasteImport(JSON.stringify({ kinds: GH.card.kinds, rules: GH.card.rules }));
+ok("uno schema SENZA eccezioni non tocca quelle gia' segnate",
+   senzaFeste.exceptions === undefined && senzaFeste.remind_at === undefined && senzaFeste.expose_by === undefined);
+ok("un orario impossibile non entra",
+   wasteImport(JSON.stringify(Object.assign({}, GH.card, { remind_at: "25:00" }))).remind_at === undefined);
+ok("esposizione vuota = il comune non da' un orario, e si rispetta",
+   wasteImport(JSON.stringify(Object.assign({}, GH.card, { expose_by: "" }))).expose_by === "");
+const troppe = {};
+for (let i = 0; i < 130; i += 1) {
+  const d = new Date(2027, 0, 1 + i);
+  troppe[wasteISO(d)] = [];
+}
+const alTetto = wasteImport(JSON.stringify(Object.assign({}, GH.card, { exceptions: troppe })));
+// Una const dentro eval() non si vede da fuori: il numero si legge dal
+// sorgente, che e' comunque la cosa da confrontare con il server.
+const MAX_EXC_JS = Number((/^const MAX_WASTE_EXCEPTIONS = (\d+);/m.exec(src) || [])[1]);
+ok("MAX_WASTE_EXCEPTIONS e' dichiarato nel frontend", MAX_EXC_JS > 0, String(MAX_EXC_JS));
+ok("e uguale a quello del server", (() => {
+  const py = fs.readFileSync("custom_components/cyborg_dashboard/core/schema.py", "utf8");
+  const m = /^MAX_WASTE_EXCEPTIONS = (\d+)/m.exec(py);
+  return !!m && Number(m[1]) === MAX_EXC_JS;
+})());
+ok("oltre il tetto si tengono le PRIME date, come fa il server",
+   Object.keys(alTetto.exceptions).length === MAX_EXC_JS
+   && Object.keys(alTetto.exceptions).sort()[0] === "2027-01-01");
+
 // --- 58c. Il ridisegno non deve rubare il campo che si sta scrivendo -----
 // Il difetto vero: `_touch()` chiamava render() dritto, quindi ogni onchange
 // distruggeva e ricreava l <input>. In un <input type="date"> il browser

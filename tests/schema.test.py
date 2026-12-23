@@ -1259,3 +1259,25 @@ assert schema.normalize_item(
 )["flow"]["devices"] == []
 
 print("schema: tetto dei carichi del flusso, uguale sui due lati")
+
+# --- 0.81.0: l'orario di esposizione e' quello del comune della card ------
+# Il testo dell'avviso era fisso sull'orario di Martinengo: dopo il trasloco
+# avrebbe dato ogni sera l'orario del paese vecchio.
+_wa = {"id": "w", "type": "waste", "kinds": [{"k": "a", "l": "A"}],
+       "rules": [{"kinds": ["a"], "days": [1]}]}
+assert schema.normalize_item(dict(_wa), 0)["expose_by"] == "06:00", \
+    "una card salvata prima del campo deve continuare a dire le 6"
+assert schema.normalize_item(dict(_wa, expose_by="05:30"), 0)["expose_by"] == "05:30"
+assert schema.normalize_item(dict(_wa, expose_by=""), 0)["expose_by"] == "", \
+    "vuoto vuol dire 'il comune non da' un orario', non 'rimetti le 6'"
+assert schema.normalize_item(dict(_wa, expose_by="25:99"), 0)["expose_by"] == ""
+
+# Al tetto delle eccezioni si tengono le PRIME date, come fa il pannello,
+# non le prime nell'ordine in cui il browser le ha inserite.
+_molte = {}
+for _i in range(130, 0, -1):
+    _molte[(_dt.date(2027, 1, 1) + _dt.timedelta(days=_i - 1)).isoformat()] = []
+_tenute = schema.normalize_item(dict(_wa, exceptions=_molte), 0)["exceptions"]
+assert len(_tenute) == schema.MAX_WASTE_EXCEPTIONS
+assert min(_tenute) == "2027-01-01" and max(_tenute) == "2027-04-30", (min(_tenute), max(_tenute))
+print("schema: orario di esposizione ed eccezioni al tetto ok")

@@ -1,0 +1,129 @@
+{
+ "fonte": "Sito del Comune di Ghisalba, calendario eventi 'Raccolta rifiuti', dicembre 2026 (zona unica). Il 22/12 il PDF 2027 del comune non era leggibile da qui: le feste 2027 vanno aggiunte da li'.",
+ "card": {
+  "type": "waste",
+  "title": "Raccolta rifiuti",
+  "kinds": [
+   {
+    "k": "umido",
+    "l": "Umido",
+    "color": "#c0714c",
+    "icon": "mdi:food-apple-outline"
+   },
+   {
+    "k": "secco",
+    "l": "Secco",
+    "color": "#9aa5b1",
+    "icon": "mdi:trash-can-outline"
+   },
+   {
+    "k": "carta",
+    "l": "Carta e cartone",
+    "color": "#6cb4e4",
+    "icon": "mdi:newspaper-variant-outline"
+   },
+   {
+    "k": "plastica",
+    "l": "Plastica",
+    "color": "#f2c200",
+    "icon": "mdi:bottle-soda-classic-outline"
+   },
+   {
+    "k": "vetro",
+    "l": "Vetro e lattine",
+    "color": "#13b35a",
+    "icon": "mdi:glass-fragile"
+   }
+  ],
+  "rules": [
+   {
+    "kinds": [
+     "umido"
+    ],
+    "days": [
+     0
+    ],
+    "every": 1
+   },
+   {
+    "kinds": [
+     "vetro"
+    ],
+    "days": [
+     2
+    ],
+    "every": 1
+   },
+   {
+    "kinds": [
+     "carta"
+    ],
+    "days": [
+     2
+    ],
+    "every": 2,
+    "anchor": "2026-12-16"
+   },
+   {
+    "kinds": [
+     "plastica"
+    ],
+    "days": [
+     2
+    ],
+    "every": 2,
+    "anchor": "2026-12-23"
+   },
+   {
+    "kinds": [
+     "secco"
+    ],
+    "days": [
+     3
+    ],
+    "every": 1
+   }
+  ],
+  "exceptions": {},
+  "remind": true,
+  "remind_at": "20:00",
+  "expose_by": "06:00"
+ },
+ "atteso": {
+  "2026-12-16": [
+   "carta",
+   "vetro"
+  ],
+  "2026-12-17": [
+   "secco"
+  ],
+  "2026-12-18": [],
+  "2026-12-19": [],
+  "2026-12-20": [],
+  "2026-12-21": [
+   "umido"
+  ],
+  "2026-12-22": [],
+  "2026-12-23": [
+   "plastica",
+   "vetro"
+  ],
+  "2026-12-24": [
+   "secco"
+  ],
+  "2026-12-25": [],
+  "2026-12-26": [],
+  "2026-12-27": [],
+  "2026-12-28": [
+   "umido"
+  ],
+  "2026-12-29": [],
+  "2026-12-30": [
+   "carta",
+   "vetro"
+  ],
+  "2026-12-31": [
+   "secco"
+  ]
+ }
+}

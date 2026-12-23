@@ -25,6 +25,49 @@ from typing import Any
 #: in JavaScript mette la domenica a 0, che in Italia non e' il primo giorno
 #: della settimana: la conversione sta nel frontend, qui non serve.
 
+GIORNI = ("lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato", "domenica")
+MESI = ("gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio",
+        "agosto", "settembre", "ottobre", "novembre", "dicembre")
+
+#: L'orario entro cui il comune vuole i bidoni fuori, quando la card non lo
+#: dice. E' quello di Martinengo, la prima card scritta: tenerlo come valore
+#: di ripiego vuol dire che una card salvata prima che il campo esistesse
+#: continua a dire esattamente quello che diceva.
+ESPOSIZIONE_DEFAULT = "06:00"
+
+
+def data_leggibile(d: datetime.date) -> str:
+    """"giovedì 24 dicembre": come lo direbbe una persona, non un database."""
+    return f"{GIORNI[d.weekday()]} {d.day} {MESI[d.month - 1]}"
+
+
+def _ora_leggibile(hhmm: str) -> str:
+    """"06:00" -> "6", "05:30" -> "5:30": "entro le 6", non "entro le 06:00"."""
+    try:
+        ore, minuti = (int(x) for x in hhmm.split(":"))
+    except (AttributeError, ValueError):
+        return ""
+    if not (0 <= ore <= 23 and 0 <= minuti <= 59):
+        return ""
+    return str(ore) if minuti == 0 else f"{ore}:{minuti:02d}"
+
+
+def frase_esposizione(card: Any) -> str:
+    """Cosa fare stasera, con l'orario del comune di QUESTA card.
+
+    Il testo era scritto fisso sull'orario di Martinengo. Con un trasloco il
+    calendario cambia e l'avviso avrebbe continuato a dare l'orario del paese
+    vecchio: un dato sbagliato detto con sicurezza ogni sera.
+    Campo vuoto = il comune non da' un orario, e allora non se ne inventa uno.
+    """
+    valore = card.get("expose_by") if isinstance(card, dict) else None
+    if valore is None:
+        valore = ESPOSIZIONE_DEFAULT
+    ora = _ora_leggibile(str(valore or ""))
+    if not ora:
+        return "Da esporre stasera."
+    return f"Da esporre stasera, entro le {ora} di domattina."
+
 
 def _giorno(valore: Any) -> datetime.date | None:
     """Una data vera, o None."""
@@ -163,10 +206,41 @@ def avviso_di_domani(card: Any, oggi: datetime.date) -> dict[str, Any] | None:
     nomi = etichette(card, sigle)
     return {
         "data": domani.isoformat(),
+        "giorno": data_leggibile(domani),
         "kinds": sigle,
+        "nomi": nomi,
         "titolo": "Domani esce " + " e ".join(nomi).lower(),
-        # Il foglio del comune dice che i rifiuti vanno esposti entro le 06:00
-        # del giorno del ritiro: l'informazione utile non e' "domani passano",
-        # e' "stasera devi metterlo fuori".
-        "messaggio": "Da esporre stasera, entro le 6 di domattina.",
+        # L'informazione utile non e' "domani passano", e' "stasera devi
+        # metterlo fuori" - con l'orario del comune di questa card.
+        "messaggio": frase_esposizione(card),
     }
+
+
+def prossimi_ritiri(card: Any, oggi: datetime.date, giorni: int = 7,
+                    includi_oggi: bool = False) -> list[dict[str, Any]]:
+    """I ritiri dei prossimi `giorni` giorni, a partire da domani.
+
+    "A partire da domani" perche' chi lo chiede di sera - il riepilogo della
+    domenica - vuole sapere cosa viene, non cosa e' gia' passato stamattina.
+    Chi lo chiede di mattina passa `includi_oggi`.
+    """
+    if not isinstance(card, dict):
+        return []
+    try:
+        quanti = max(1, min(31, int(giorni)))
+    except (TypeError, ValueError):
+        quanti = 7
+    primo = oggi if includi_oggi else oggi + datetime.timedelta(days=1)
+    fuori: list[dict[str, Any]] = []
+    for n in range(quanti):
+        d = primo + datetime.timedelta(days=n)
+        sigle = rifiuti_del_giorno(card, d)
+        if not sigle:
+            continue
+        fuori.append({
+            "data": d.isoformat(),
+            "giorno": data_leggibile(d),
+            "kinds": sigle,
+            "nomi": etichette(card, sigle),
+        })
+    return fuori

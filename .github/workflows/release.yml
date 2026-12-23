@@ -54,6 +54,17 @@ jobs:
           node tests/frontend077.test.js
           python3 tests/consumption.test.py
 
+      # Raccolta rifiuti e Impianti: suite scritte per la 0.69 e la 0.70 e mai
+      # aggiunte qui. Una prova che la CI non fa girare protegge solo chi si
+      # ricorda di lanciarla a mano.
+      - name: Raccolta rifiuti, Telegram e riepilogo (0.81)
+        run: |
+          python3 tests/waste.test.py
+          python3 tests/raccolta_ha.test.py
+
+      - name: Impianti
+        run: python3 tests/fleet.test.py
+
   release:
     name: Release
     needs: prove

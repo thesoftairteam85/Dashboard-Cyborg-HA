@@ -1965,6 +1965,11 @@ const WASTE_DEFAULT_KINDS = [
  * arrivato da fuori, e va trattato come i dati di un sensore, non come
  * configurazione gia' buona.
  */
+/** Le eccezioni di una card Raccolta. Rispecchia MAX_WASTE_EXCEPTIONS in
+ *  core/schema.py, e i due numeri DEVONO restare uguali: un tetto applicato
+ *  dal server e ignoto al pannello e' la trappola della 0.79.0. */
+const MAX_WASTE_EXCEPTIONS = 120;
+
 function wasteImport(testo) {
   let dati;
   try { dati = JSON.parse(String(testo || "")); } catch (e) { return null; }
@@ -1998,7 +2003,30 @@ function wasteImport(testo) {
       from: giorno(row.from), to: giorno(row.to) });
   }
   if (!kinds.length || !rules.length) return null;
-  return { kinds, rules };
+  const fuori = { kinds, rules };
+  // Le eccezioni viaggiano con lo schema SOLO se lo schema le porta. Un
+  // calendario comunale completo ha le sue feste (il ritiro del 6 gennaio
+  // spostato al 7): sono parte del calendario, non correzioni dell'utente, e
+  // importare le regole senza le feste vorrebbe dire importare un calendario
+  // sbagliato in quei giorni. Se lo schema non le porta, quelle gia' segnate
+  // restano: `exceptions` resta undefined e chi importa non le tocca.
+  if (dati.exceptions && typeof dati.exceptions === "object" && !Array.isArray(dati.exceptions)) {
+    const exc = {};
+    for (const day of Object.keys(dati.exceptions).sort()) {
+      if (Object.keys(exc).length >= MAX_WASTE_EXCEPTIONS) break;
+      if (!wasteParse(day) || wasteISO(wasteParse(day)) !== day) continue;
+      const v = dati.exceptions[day];
+      if (!Array.isArray(v)) continue;
+      // Una festa non puo' nominare un bidone che non esiste, come le regole.
+      exc[day] = [...new Set(v.filter((k) => typeof k === "string" && visti.has(k)))];
+    }
+    fuori.exceptions = exc;
+  }
+  const hhmm = (v) => (/^([01]?\d|2[0-3]):[0-5]\d$/.test(String(v || "").trim()) ? String(v).trim() : null);
+  if (hhmm(dati.remind_at)) fuori.remind_at = hhmm(dati.remind_at);
+  if (dati.expose_by === "") fuori.expose_by = "";
+  else if (hhmm(dati.expose_by)) fuori.expose_by = hhmm(dati.expose_by);
+  return fuori;
 }
 
 const WASTE_DAY_NAMES = ["lunedì", "martedì", "mercoledì", "giovedì",
@@ -3836,7 +3864,7 @@ class CyborgDashboard extends HTMLElement {
       // credibile, che e' peggio di uno vuoto che chiede di essere riempito.
       if (base.seed === "waste") Object.assign(card, {
         kinds: WASTE_DEFAULT_KINDS.map((x) => Object.assign({}, x)),
-        rules: [], exceptions: {}, horizon: 8, remind: true, remind_at: "20:00" });
+        rules: [], exceptions: {}, horizon: 8, remind: true, remind_at: "20:00", expose_by: "06:00" });
       if (base.seed === "system") {
         Object.assign(card, { device: this._busiestDevice(), temps: [], disks: [],
           cpu: null, gpu: null, mem_used: null, mem_free: null, mem_total: null,
@@ -12982,7 +13010,18 @@ class CyborgDashboard extends HTMLElement {
             <button class="mini danger" data-wa-edel="${esc(day)}"><ha-icon icon="mdi:delete-outline"></ha-icon></button>
           </div>
         </div>`).join("")}
-        <label>AGGIUNGI UNA DATA<input type="date" data-wa-eadd></label>
+        ${Object.keys(exc).length >= MAX_WASTE_EXCEPTIONS
+          ? `<span class="hint warn">Hai raggiunto il massimo di <strong>${MAX_WASTE_EXCEPTIONS}</strong> eccezioni. Per aggiungerne un'altra togline una già passata.</span>`
+          : `<label>AGGIUNGI UNA DATA<input type="date" data-wa-eadd></label>`}
+      </div>
+      <div class="section">
+        <strong>AVVISO DELLA SERA PRIMA</strong>
+        <label class="check"><input type="checkbox" data-prop="remind" ${card.remind !== false ? "checked" : ""}> Avvisami la sera prima di un ritiro</label>
+        ${card.remind !== false ? `<div class="wa-when">
+          <label>A CHE ORA<input type="time" data-prop="remind_at" value="${esc(card.remind_at || "20:00")}"></label>
+          <label>ESPORRE ENTRO LE<input type="time" data-prop="expose_by" value="${esc(card.expose_by === undefined ? "06:00" : card.expose_by)}"></label>
+        </div>
+        <span class="hint">«Esporre entro le» è l'orario scritto sul calendario del tuo comune: finisce nel testo dell'avviso («da esporre stasera, entro le 6 di domattina»). Lascialo vuoto se il comune non ne dà uno. L'avviso compare fra le notifiche di Cyborg e viene annunciato a Home Assistant come evento <code>cyborg_dashboard_raccolta</code>: un'automazione può inoltrarlo su Telegram o sul telefono.</span>` : ""}
       </div>
       <div class="section">
         <strong>ELENCO</strong>
@@ -12990,7 +13029,7 @@ class CyborgDashboard extends HTMLElement {
       </div>
       <div class="section">
         <strong>IMPORTA UNO SCHEMA</strong>
-        <span class="hint">Incolla qui uno schema già scritto e diventa bidoni e regole, che poi correggi da sopra. <strong>Sostituisce</strong> quello che c'è adesso: le eccezioni restano.</span>
+        <span class="hint">Incolla qui uno schema già scritto e diventa bidoni e regole, che poi correggi da sopra. <strong>Sostituisce</strong> quello che c'è adesso. Se lo schema porta anche le sue eccezioni (le feste del calendario comunale) sostituiscono quelle di prima; se non le porta, restano le tue.</span>
         <textarea class="wa-imp" rows="3" data-wa-imp placeholder='{"kinds":[...],"rules":[...]}'></textarea>
         <button class="secondary wide" data-wa-impgo><ha-icon icon="mdi:tray-arrow-down"></ha-icon> IMPORTA</button>
         ${this._wasteImpErr ? `<span class="hint warn">${esc(this._wasteImpErr)}</span>` : ""}
@@ -16315,9 +16354,13 @@ class CyborgDashboard extends HTMLElement {
       this._wasteImpErr = null;
       card.kinds = letto.kinds;
       card.rules = letto.rules;
-      // Le eccezioni NON si toccano: sono le feste che hai gia' segnato tu, e
-      // uno schema nuovo non ne sa niente.
-      if (!card.exceptions) card.exceptions = {};
+      // Le eccezioni: se lo schema porta le sue (un calendario comunale con
+      // le feste) SOSTITUISCONO quelle di prima, che parlano del calendario
+      // vecchio. Se non le porta, restano quelle che hai segnato tu.
+      if (letto.exceptions) card.exceptions = letto.exceptions;
+      else if (!card.exceptions) card.exceptions = {};
+      if (letto.remind_at) card.remind_at = letto.remind_at;
+      if (letto.expose_by !== undefined) card.expose_by = letto.expose_by;
       this._touch();
     };
     const waEAdd = q("[data-wa-eadd]");
@@ -20470,7 +20513,7 @@ if (!customElements.get("cyborg-dashboard-card")) {
  * document.currentScript is null for modules and import.meta is a syntax error
  * outside one, so neither survives both loading paths and the test harness.
  */
-const CYBORG_BUILD = "0.80.0";
+const CYBORG_BUILD = "0.81.0";
 
 if (typeof window !== "undefined") {
   // First copy to load wins the element name; record which one that was.

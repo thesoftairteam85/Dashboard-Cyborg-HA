@@ -1,0 +1,22 @@
+raccolta:
+  name: Prossimi ritiri dei rifiuti
+  description: >-
+    Cosa esce nei prossimi giorni secondo le card Raccolta di Cyborg. Risponde
+    con l'elenco dei ritiri e con un testo gia' pronto da mandare. Le stesse
+    regole della card: niente calendario scritto due volte.
+  fields:
+    giorni:
+      name: Giorni
+      description: Quanti giorni guardare, a partire da domani.
+      default: 7
+      selector:
+        number:
+          min: 1
+          max: 31
+          mode: box
+    includi_oggi:
+      name: Includi oggi
+      description: Parti da oggi invece che da domani (per un riepilogo del mattino).
+      default: false
+      selector:
+        boolean:

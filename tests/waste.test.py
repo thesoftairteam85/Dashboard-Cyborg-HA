@@ -130,6 +130,52 @@ ok("e si sa su che pagina e in che sezione",
 ok("una dashboard senza card Raccolta non ne trova", waste.trova_card_raccolta({"pages": []}) == [])
 ok("una dashboard malformata non fa esplodere niente", waste.trova_card_raccolta(None) == [])
 
+print("\n== 6. GHISALBA: IL CALENDARIO DELLA CASA NUOVA ==")
+# Lo stesso campione lo legge la suite JavaScript: se le due valutazioni
+# divergono, una delle due cade.
+GH = json.loads((ROOT / "tests" / "fixtures" / "raccolta-ghisalba.json").read_text(encoding="utf-8"))
+sbagliati = []
+for giorno, attesi in GH["atteso"].items():
+    usciti = sorted(waste.rifiuti_del_giorno(GH["card"], datetime.date.fromisoformat(giorno)))
+    if usciti != attesi:
+        sbagliati.append((giorno, usciti, attesi))
+ok(f"tutti i {len(GH['atteso'])} giorni dal 16 al 31 dicembre come li elenca il Comune",
+   not sbagliati, str(sbagliati[:3]))
+# Carta e plastica si alternano il mercoledi', il vetro esce sempre: e' il
+# punto dove un calendario scritto male sbaglia senza farsi notare.
+ok("mercoledi' 6 gennaio 2027, a regole, tocca alla plastica col vetro",
+   sorted(waste.rifiuti_del_giorno(GH["card"], datetime.date(2027, 1, 6))) == ["plastica", "vetro"])
+ok("e il 13 gennaio alla carta: l'alternanza attraversa l'anno senza sfasarsi",
+   sorted(waste.rifiuti_del_giorno(GH["card"], datetime.date(2027, 1, 13))) == ["carta", "vetro"])
+
+print("\n== 7. L'ORARIO DI ESPOSIZIONE E' QUELLO DEL COMUNE DELLA CARD ==")
+ok("una card salvata prima del campo dice quello che diceva",
+   waste.frase_esposizione({}) == "Da esporre stasera, entro le 6 di domattina.")
+ok("un orario con i minuti si legge come lo si dice",
+   waste.frase_esposizione({"expose_by": "05:30"}) == "Da esporre stasera, entro le 5:30 di domattina.")
+ok("campo vuoto: il comune non da' un orario e non se ne inventa uno",
+   waste.frase_esposizione({"expose_by": ""}) == "Da esporre stasera.")
+ok("un orario impossibile vale come non scritto",
+   waste.frase_esposizione({"expose_by": "25:99"}) == "Da esporre stasera.")
+av = waste.avviso_di_domani(GH["card"], datetime.date(2026, 12, 23))
+ok("mercoledi' 23 la sera dice: domani secco, giovedi' 24 dicembre",
+   av is not None and av["nomi"] == ["Secco"] and av["giorno"] == "giovedì 24 dicembre",
+   str(av))
+
+print("\n== 8. I PROSSIMI RITIRI (il riepilogo della domenica) ==")
+pr = waste.prossimi_ritiri(GH["card"], datetime.date(2026, 12, 20), 7)
+ok("da domenica 20: lunedi' umido, mercoledi' plastica e vetro, giovedi' secco",
+   [(r["data"], sorted(r["kinds"])) for r in pr] == [
+       ("2026-12-21", ["umido"]), ("2026-12-23", ["plastica", "vetro"]), ("2026-12-24", ["secco"])],
+   str(pr))
+ok("si parte da domani: chi lo chiede di sera vuole sapere cosa viene",
+   all(r["data"] > "2026-12-20" for r in pr))
+ok("con includi_oggi un lunedi' mattina vede anche l'umido di oggi",
+   waste.prossimi_ritiri(GH["card"], datetime.date(2026, 12, 21), 1, True)[0]["kinds"] == ["umido"])
+ok("giorni fuori scala si riportano dentro, non esplodono",
+   len(waste.prossimi_ritiri(GH["card"], datetime.date(2026, 12, 20), 999)) <= 31
+   and waste.prossimi_ritiri(GH["card"], datetime.date(2026, 12, 20), "boh") is not None)
+
 print("\n" + "=" * 46)
 print(f"{PASS} passati, {FAIL} falliti")
 sys.exit(1 if FAIL else 0)

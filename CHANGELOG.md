@@ -4,6 +4,84 @@ Tutte le modifiche rilevanti a questo progetto sono elencate qui, più recenti
 in cima. Formato libero, in italiano, pensato per un riepilogo rapido prima
 di aggiornare via HACS — non un changelog automatico.
 
+## [0.81.0] - 2026-12-23
+
+Il trasloco a **Ghisalba**: «aggiorna la dashboard e tutte le regole
+correlate, Telegram incluso». Tre cose della card Raccolta erano scritte
+sul paese vecchio senza saperlo, e una non esisteva.
+
+### Telegram ripete la card, non un secondo calendario
+
+Le due automazioni Telegram di Martinengo leggevano il sito di Rumentologo
+con un `rest_command` e cercavano parole nella pagina («organico», «carta»…).
+Un secondo calendario, scritto in un altro posto, che diverge dal primo alla
+prima festa — e che dopo un trasloco legge ancora il comune sbagliato.
+
+Ora Cyborg **annuncia** l'avviso della sera prima sul bus di Home Assistant,
+come evento `cyborg_dashboard_raccolta`, e un'automazione lo inoltra dove
+vuoi. Cyborg non sa chi sei su Telegram e non deve saperlo; l'automazione non
+sa il calendario e non deve saperlo. Una fonte sola: la card.
+
+L'evento porta `data`, `giorno` («giovedì 24 dicembre»), `rifiuti` (i nomi
+come nella card), `sigle`, `titolo`, `messaggio`, `card` e `testo` — la frase
+già pronta, così chi scrive l'automazione non può ricostruirla diversa da
+quella del pannello. Come prima, la sera prima di un giorno vuoto **non parte
+niente**: «domani niente» ogni sera è il modo più rapido per far spegnere le
+notifiche.
+
+### Il riepilogo della domenica: `cyborg_dashboard.raccolta`
+
+Un servizio che risponde (`SupportsResponse.ONLY`, verificato su core
+2026.12.2) alla domanda «cosa esce nei prossimi N giorni?», dalle stesse
+regole della card. Parametri `giorni` (1–31, default 7, a partire da domani)
+e `includi_oggi`. Risponde con `ritiri` (data, giorno, rifiuti, card),
+`quanti` e `testo` pronto da mandare.
+
+### L'orario di esposizione è del comune della card
+
+La frase «da esporre stasera, entro le 6 di domattina» era **scritta fissa**
+sull'orario di Martinengo. Dopo il trasloco avrebbe dato ogni sera l'orario
+del paese vecchio, con sicurezza. Ora è il campo **ESPORRE ENTRO LE** della
+card; vuoto vuol dire «il comune non dà un orario» e l'avviso non se ne
+inventa uno. Una card salvata prima che il campo esistesse continua a dire le
+6, come prima.
+
+E nell'editor c'è finalmente la sezione **AVVISO DELLA SERA PRIMA**: acceso/
+spento, a che ora, entro che ora esporre. Fino a ieri l'orario dell'avviso
+esisteva nello schema ma non c'era nessun posto dove cambiarlo.
+
+### Lo schema importato porta le sue feste
+
+IMPORTA UNO SCHEMA lasciava sempre le eccezioni com'erano. Giusto per uno
+schema scritto a mano, sbagliato per un calendario comunale completo: le
+feste **sono** parte del calendario, e importare le regole senza le feste
+vuol dire importare un calendario sbagliato proprio quei giorni.
+
+Ora: se lo schema porta `exceptions`, **sostituiscono** quelle di prima (che
+parlano del calendario vecchio); se non le porta, restano le tue. Una festa
+che nomina un bidone inesistente lo perde, una data impossibile non entra.
+Lo schema può portare anche `remind_at` ed `expose_by`.
+
+`MAX_WASTE_EXCEPTIONS = 120` è dichiarato ora anche nel pannello, uguale al
+server, con un test che li confronta: al tetto il campo AGGIUNGI UNA DATA
+sparisce e dice qual è il massimo. E il server al tetto tiene le **prime 120
+date**, non le prime 120 nell'ordine in cui il browser le aveva inserite —
+difetto reinserito apposta, la suite lo vede.
+
+### Prove
+
+- `tests/fixtures/raccolta-ghisalba.json`: i sedici giorni dal 16 al 31
+  dicembre 2026 come li elenca il sito del Comune di Ghisalba, letti **da
+  tutte e due** le suite (JavaScript e Python).
+- `tests/raccolta_ha.test.py` (nuovo, 18): l'evento e il servizio con Home
+  Assistant sostituito da controfigure sulle firme di core 2026.12.2.
+  Togliendo l'`async_fire` cadono 8 asserzioni.
+- `tests/waste.test.py` 23 → 35, `tests/frontend.test.js` 1724 → 1736,
+  `tests/schema.test.py` esteso.
+- **La CI non faceva girare `waste.test.py` né `fleet.test.py`**, scritte
+  per la 0.69 e la 0.70. Una prova che la CI non lancia protegge solo chi si
+  ricorda di lanciarla a mano: aggiunte, con la nuova.
+
 ## [0.80.0] - 2026-12-21
 
 «Tutte le modifiche devono poter essere eseguite anche da cellulare: ad oggi

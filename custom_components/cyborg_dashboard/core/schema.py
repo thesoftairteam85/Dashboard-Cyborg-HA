@@ -1213,7 +1213,10 @@ def normalize_item(item: dict[str, Any], index: int) -> dict[str, Any]:
         clean_exc = {}
         if isinstance(exc, dict):
             cutoff = (datetime.date.today() - datetime.timedelta(days=400)).isoformat()
-            for day, value in exc.items():
+            # In ordine di data, come fa il pannello: al tetto si tengono le
+            # prime 120 date, non le prime 120 nell'ordine in cui il browser
+            # le ha inserite, che e' un ordine che nessuno vede.
+            for day, value in sorted(exc.items(), key=lambda kv: str(kv[0])):
                 if not isinstance(day, str) or _clean_day(day) != day:
                     continue
                 if day < cutoff:
@@ -1234,6 +1237,14 @@ def normalize_item(item: dict[str, Any], index: int) -> dict[str, Any]:
         # del giorno del ritiro: l'avviso utile e' quello della SERA PRIMA.
         result["remind"] = result.get("remind", True) is not False
         result["remind_at"] = _clean_hhmm(result.get("remind_at")) or "20:00"
+        # Entro che ora il comune vuole i bidoni fuori. Assente = il valore di
+        # sempre (06:00), cosi' una card salvata prima che il campo esistesse
+        # non cambia frase. Vuoto = il comune non da' un orario, e l'avviso
+        # dice solo "stasera" invece di inventarne uno.
+        if "expose_by" in result:
+            result["expose_by"] = _clean_hhmm(result.get("expose_by"))
+        else:
+            result["expose_by"] = "06:00"
     # La card Calendari: quali calendari, con che vista e con che colori.
     # Lista vuota = "trovali tu", come ovunque.
     if result.get("type") == "calendar":

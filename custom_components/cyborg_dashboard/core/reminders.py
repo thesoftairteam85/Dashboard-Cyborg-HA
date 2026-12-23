@@ -32,6 +32,17 @@ from . import waste
 
 _LOGGER = logging.getLogger(__name__)
 
+#: L'evento che porta l'avviso FUORI da Cyborg (Telegram, notify del
+#: telefono, un altoparlante). Cyborg non manda niente a nessuno di suo: non
+#: sa chi sei su Telegram e non deve saperlo. Annuncia sul bus di Home
+#: Assistant, e un'automazione dell'utente decide dove inoltrarlo.
+#:
+#: Una sola fonte: il calendario vive nella card, e Telegram ripete quello che
+#: la card dice. Un secondo calendario scritto dentro l'automazione (o uno
+#: scraping del sito del comune) sarebbe la stessa condizione in due posti,
+#: e due posti divergono sempre.
+EVENTO_RACCOLTA = "cyborg_dashboard_raccolta"
+
 #: Gli orari a cui ci si puo' armare. Non uno al minuto: ogni orario distinto
 #: fra le card e' un listener, e una card con un refuso ("3:7") non deve poter
 #: creare un listener che non serve a niente.
@@ -131,6 +142,9 @@ class WasteReminders:
             if self._gia_detto.get(chiave) == avviso["data"]:
                 continue
             self._gia_detto[chiave] = avviso["data"]
+            # Prima il bus, poi il registro interno: se il registro dovesse
+            # fallire, l'avviso che arriva sul telefono e' quello che conta.
+            self._hass.bus.async_fire(EVENTO_RACCOLTA, dati_evento(trovata, avviso))
             self._notifications.async_add_local({
                 "channel": "raccolta",
                 "channel_label": "Raccolta rifiuti",
@@ -147,3 +161,27 @@ class WasteReminders:
                     "item": trovata.get("item"),
                 },
             })
+
+
+def dati_evento(trovata: dict[str, Any], avviso: dict[str, Any]) -> dict[str, Any]:
+    """Il contenuto dell'evento, pensato per essere usato in un template.
+
+    `testo` e' gia' pronto da mandare: chi scrive l'automazione non deve
+    ricostruire la frase, e quindi non puo' ricostruirla diversa da quella
+    che compare nel pannello.
+    """
+    card = trovata.get("card") if isinstance(trovata.get("card"), dict) else {}
+    nomi = list(avviso.get("nomi") or [])
+    return {
+        "data": avviso.get("data"),
+        "giorno": avviso.get("giorno"),
+        "rifiuti": nomi,
+        "sigle": list(avviso.get("kinds") or []),
+        "titolo": avviso.get("titolo"),
+        "messaggio": avviso.get("messaggio"),
+        "testo": "\n".join([str(avviso.get("titolo") or ""), str(avviso.get("messaggio") or "")]),
+        "card": str(card.get("title") or "Raccolta rifiuti"),
+        "page": trovata.get("page"),
+        "section": trovata.get("section"),
+        "item": trovata.get("item"),
+    }

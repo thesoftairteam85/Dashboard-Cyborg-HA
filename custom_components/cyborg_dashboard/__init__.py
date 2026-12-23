@@ -8,6 +8,7 @@ from .core.notifications import NotificationLog
 from .core.reminders import WasteReminders
 from .core.renames import EntityRenameFollower
 from .core.scheduler import CyborgScheduler
+from .core.services import async_register_services
 from .core.storage import DashboardStorage
 from .panel import async_register_panel, async_unregister_panel
 from .websocket import async_register_websocket
@@ -44,6 +45,9 @@ async def _async_ensure_services(hass: HomeAssistant) -> None:
     if data.get("reminders") is None:
         data["reminders"] = WasteReminders(hass, data["storage"], data["notifications"])
     await data["reminders"].async_start()
+    # La domanda "cosa esce nei prossimi giorni?" per le automazioni (il
+    # riepilogo della domenica): risponde dalle stesse regole della card.
+    async_register_services(hass, data["storage"])
 
     # Chi segue le rinomine degli entity_id: deve esistere prima che qualcuno
     # rinomini qualcosa, quindi parte qui insieme agli altri servizi di fondo.
