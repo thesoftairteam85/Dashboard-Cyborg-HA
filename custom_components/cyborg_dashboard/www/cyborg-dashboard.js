@@ -2323,8 +2323,30 @@ function alarmPhase(state) {
   return "unknown";
 }
 
-const ALARM_PHASE_COLOR = { off: "#06d6a0", armed: "#4cc9f0", moving: "#ffd166",
+const ALARM_PHASE_COLOR = { off: "#8ea3b8", armed: "#4cc9f0", moving: "#ffd166",
                             fire: "#ff3d71", unknown: "#8ea3b8" };
+
+/**
+ * Il colore di uno stato dell'allarme, uno solo per testata, card e stanza.
+ *
+ * Per fase non bastava: "In casa" e "Fuori casa" erano lo stesso azzurro, e
+ * spento era verde, cioe' il colore del "tutto a posto" su una casa non
+ * sorvegliata. Qui il verde vuol dire sorveglianza totale e il grigio niente.
+ */
+function alarmTone(state) {
+  if (state === "armed_away" || state === "armed_vacation") return "#2ecc71";
+  if (state === "armed_night") return "#a78bfa";
+  return ALARM_PHASE_COLOR[alarmPhase(state)];
+}
+
+/** Lo stato dell'allarme in due parole, per la pastiglia in testata. */
+const ALARM_PILL = {
+  disarmed: ["Non attivo", "mdi:shield-off-outline"],
+  arming: ["In inserimento", "mdi:timer-sand"],
+  disarming: ["In disinserimento", "mdi:timer-sand"],
+  pending: ["Ingresso rilevato", "mdi:shield-alert"],
+  triggered: ["Scattato", "mdi:alarm-light"],
+};
 
 const STATE_WORDS = {
   on: "Acceso", off: "Spento", open: "Aperto", closed: "Chiuso",
@@ -3269,6 +3291,10 @@ class CyborgDashboard extends HTMLElement {
     const parts = [this._editing ? "e" : "v", String(this._pageIndex),
       JSON.stringify(this._selected || null)];
     parts.push(JSON.stringify(this._flowOpen || {}));
+    // La pastiglia dell'allarme sta su ogni pagina, mappa compresa.
+    const alarmId = this._alarmMain();
+    if (alarmId) parts.push("al:" + alarmId + "=" + ((this._hass.states[alarmId] || {}).state || "?"));
+    parts.push("ao:" + JSON.stringify([this._actOpen || {}, this._actFull || {}]));
     // Lo stato dell'aggiornamento e' sempre nella firma, anche col pannello
     // chiuso: la pastiglia della versione in testata deve accendersi da sola
     // quando HACS si accorge che su GitHub c'e' qualcosa di nuovo.
@@ -6889,6 +6915,46 @@ class CyborgDashboard extends HTMLElement {
       armed ? `<span>SPEGNI ${g.rows.length}?</span>` : ""}</button>`;
   }
 
+  /**
+   * La centrale da mostrare in testata.
+   *
+   * Vince quella che l'utente ha gia' messo in una card, poi Alarmo, poi
+   * l'unica esistente. Con piu' centrali e nessun indizio non si sceglie: una
+   * pastiglia che dice "Non attivo" guardando la centrale sbagliata (qui c'e'
+   * anche quella delle videocamere EZVIZ) e' peggio di nessuna pastiglia.
+   */
+  _alarmMain() {
+    const states = (this._hass && this._hass.states) || {};
+    const all = Object.keys(states).filter((id) => domainOf(id) === "alarm_control_panel");
+    const carded = [];
+    for (const pg of (this._dashboard && this._dashboard.pages) || []) {
+      for (const sec of pg.sections || []) {
+        for (const it of sec.items || []) {
+          if (it.entity_id && domainOf(it.entity_id) === "alarm_control_panel") carded.push(it.entity_id);
+        }
+      }
+    }
+    const alarmo = (ids) => ids.find((id) => this._alarmIsAlarmo(states[id]));
+    return alarmo(carded) || carded[0] || alarmo(all) || (all.length === 1 ? all[0] : null);
+  }
+
+  /** La pastiglia dell'allarme in testata: icona, parola e colore. */
+  _alarmPill() {
+    const id = this._alarmMain();
+    if (!id) return "";
+    const st = this._hass.states[id];
+    const state = st ? st.state : "unavailable";
+    const phase = alarmPhase(state);
+    const mode = ALARM_MODES.find((m) => m.state === state);
+    // Una centrale che non risponde non e' "non attiva": non si sa.
+    const [word, icon] = mode ? [mode.l, mode.icon]
+      : ALARM_PILL[state] || ["Non raggiungibile", "mdi:shield-alert-outline"];
+    return `<button class="alarm-pill ${esc(phase)}" style="--al:${esc(alarmTone(state))}"
+        data-more-info="${esc(id)}" aria-label="Allarme: ${esc(word)}" title="Allarme: ${esc(word)} — tocca per aprirlo">
+        <ha-icon icon="${esc(icon)}"></ha-icon><span><small>ALLARME</small><strong>${esc(word)}</strong></span>
+      </button>`;
+  }
+
   /** The same list, split into the groups a person actually thinks in. */
   _activeGroups(item) {
     const rows = this._activeEntities(item);
@@ -6925,15 +6991,25 @@ class CyborgDashboard extends HTMLElement {
     const now = Date.now();
     const perGroup = Math.max(2, Math.ceil(cap / Math.max(1, groups.length)) + 1);
 
-    const summary = `<div class="act-head">
+    // Chiusa finche' non la si tocca: con venti dispositivi accesi l'elenco
+    // seppelliva il resto della pagina. Lo stato vive nel browser e non nel
+    // documento, perche' aprire una tendina non e' una modifica da salvare.
+    const open = !!(this._actOpen || {})[item.id];
+    const full = !!(this._actFull || {})[item.id];
+
+    const summary = `<button type="button" class="act-head${open ? " open" : ""}" data-act-open="${esc(item.id || "")}"
+        aria-expanded="${open}" title="${open ? "Chiudi l'elenco" : "Mostra quali sono"}">
         <div class="act-count"><strong>${total}</strong><span>attiv${total === 1 ? "o" : "i"}</span></div>
         <div class="act-chips">${groups.map((g) => `
           <span class="act-chip" style="--gc:${esc(g.group.color)}" title="${esc(g.group.l)}">
             <ha-icon icon="${esc(g.group.icon)}"></ha-icon>${g.rows.length}</span>`).join("")}</div>
-      </div>`;
+        <ha-icon class="act-chev" icon="mdi:chevron-down"></ha-icon>
+      </button>`;
 
-    const body = groups.map((g) => {
-      const shown = g.rows.slice(0, perGroup);
+    // Una sirena che suona non si nasconde dietro un tocco.
+    const visible = open ? groups : groups.filter((g) => g.group.alert);
+    const body = visible.map((g) => {
+      const shown = full ? g.rows : g.rows.slice(0, perGroup);
       const hidden = g.rows.length - shown.length;
       return `<section class="act-group" style="--gc:${esc(g.group.color)}">
         <header>
@@ -6958,7 +7034,7 @@ class CyborgDashboard extends HTMLElement {
             <span class="act-since">${esc((r.capped ? "oltre " : "") + sinceWords(r.since, now))}</span>
           </div>`;
         }).join("")}
-        ${hidden > 0 ? `<div class="act-more">+${hidden} altr${hidden === 1 ? "o" : "i"}</div>` : ""}
+        ${hidden > 0 ? `<button type="button" class="act-more" data-act-full="${esc(item.id || "")}">+${hidden} altr${hidden === 1 ? "o" : "i"} — mostra tutti</button>` : ""}
       </section>`;
     }).join("");
 
@@ -7865,7 +7941,7 @@ class CyborgDashboard extends HTMLElement {
     const attrs = st.attributes || {};
     const feats = Number(attrs.supported_features) || 0;
     const phase = alarmPhase(state);
-    const color = ALARM_PHASE_COLOR[phase];
+    const color = alarmTone(state);
     const modes = ALARM_MODES.filter((m) => (feats & m.bit) === m.bit);
     const armed = phase === "armed" || phase === "fire";
     const moving = phase === "moving";
@@ -8407,7 +8483,7 @@ class CyborgDashboard extends HTMLElement {
       // the real controls. Never a switch — it has no toggle service at all.
       const st = this._hass.states[id];
       const phase = alarmPhase(st.state);
-      return `<button class="rc-row alarm ${esc(phase)}" style="--al:${esc(ALARM_PHASE_COLOR[phase])}"
+      return `<button class="rc-row alarm ${esc(phase)}" style="--al:${esc(alarmTone(st.state))}"
           data-more-info="${esc(id)}">
         <ha-icon icon="${esc(phase === "fire" ? "mdi:alarm-light"
           : phase === "armed" ? "mdi:shield-lock" : "mdi:shield-off-outline")}"></ha-icon>
@@ -14749,6 +14825,7 @@ class CyborgDashboard extends HTMLElement {
             </div>
           </div>
           <div class="tools">
+            ${this._alarmPill()}
             ${this._saved ? '<span class="status ok"><ha-icon icon="mdi:check"></ha-icon> SALVATO</span>' : ""}
             ${this._editing && this._dirty && !this._saved ? '<span class="status warn"><ha-icon icon="mdi:content-save-alert-outline"></ha-icon> MODIFICHE NON SALVATE</span>' : ""}
             ${this._error ? `<span class="status err">${esc(this._error)}</span>` : ""}
@@ -16974,6 +17051,24 @@ class CyborgDashboard extends HTMLElement {
       };
     });
 
+    all("[data-act-open]").forEach((el) => {
+      el.onclick = (ev) => {
+        // In modifica il clic deve salire: e' lui che seleziona la card.
+        if (!this._editing) ev.stopPropagation();
+        const id = el.getAttribute("data-act-open");
+        const open = !(this._actOpen || {})[id];
+        this._actOpen = { ...(this._actOpen || {}), [id]: open };
+        if (!open) this._actFull = { ...(this._actFull || {}), [id]: false };
+        this._touch(true);
+      };
+    });
+    all("[data-act-full]").forEach((el) => {
+      el.onclick = (ev) => {
+        ev.stopPropagation();
+        this._actFull = { ...(this._actFull || {}), [el.getAttribute("data-act-full")]: true };
+        this._touch(true);
+      };
+    });
     all("[data-act-off]").forEach((el) => {
       el.onclick = (ev) => {
         ev.stopPropagation();
@@ -18417,6 +18512,20 @@ h1{margin:0;font-size:clamp(22px,3vw,32px);letter-spacing:-.03em;font-weight:750
 @keyframes updPulse{0%,100%{box-shadow:0 0 0 0 rgba(255,194,77,.45)}
   55%{box-shadow:0 0 0 7px rgba(255,194,77,0)}}
 @media (prefers-reduced-motion:reduce){.sub .build-pill.pending{animation:none}}
+/* La pastiglia dell'allarme: l'unica cosa in testata che riguarda la casa e
+   non il pannello, quindi sta fra i comandi e non nel sottotitolo. */
+.alarm-pill{display:inline-flex;align-items:center;gap:9px;min-height:44px;padding:5px 14px 5px 11px;border-radius:12px;
+  background:color-mix(in srgb,var(--al) 14%,transparent);border:1px solid color-mix(in srgb,var(--al) 50%,transparent);
+  color:inherit;font:inherit;text-align:left;cursor:pointer;transition:background .2s}
+.alarm-pill:hover{background:color-mix(in srgb,var(--al) 24%,transparent)}
+.alarm-pill>ha-icon{--mdc-icon-size:24px;color:var(--al);flex-shrink:0}
+.alarm-pill small{display:block;font:9px ui-monospace,monospace;letter-spacing:1.6px;opacity:.6}
+.alarm-pill strong{display:block;font-size:13px;font-weight:700;line-height:1.25;color:var(--al);white-space:nowrap}
+.alarm-pill.moving{animation:al-breathe 1.6s ease-in-out infinite}
+.alarm-pill.fire{background:#ff3d71;border-color:#ff3d71;animation:al-breathe .9s ease-in-out infinite}
+.alarm-pill.fire>ha-icon,.alarm-pill.fire strong{color:#fff}
+.alarm-pill.fire small{opacity:1;color:#fff}
+@media (prefers-reduced-motion:reduce){.alarm-pill{animation:none!important}.act-chev{transition:none}}
 /* Il pannello degli aggiornamenti */
 .upd-back{position:fixed;inset:0;background:rgba(2,6,11,.72);backdrop-filter:blur(3px);z-index:60}
 .upd-box{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:61;
@@ -18868,7 +18977,13 @@ button.mini.danger.armed ha-icon{color:#fff}
 .wx-lo{font-size:10px;opacity:.45}
 
 .act{margin-top:12px;display:flex;flex-direction:column;gap:11px}
-.act-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.act-head{display:grid;grid-template-columns:auto 1fr 24px;align-items:center;gap:7px 12px;width:100%;letter-spacing:0;min-height:48px;padding:8px 11px;border-radius:12px;
+  background:color-mix(in srgb,var(--accent) 6%,transparent);border:1px solid color-mix(in srgb,var(--accent) 18%,transparent);
+  color:inherit;font:inherit;text-align:left;cursor:pointer;transition:background .2s,border-color .2s}
+.act-head:hover{background:color-mix(in srgb,var(--accent) 12%,transparent);border-color:color-mix(in srgb,var(--accent) 42%,transparent)}
+.act-head .act-chips{min-width:0}
+.act-chev{--mdc-icon-size:22px;color:var(--accent);transition:transform .2s}
+.act-head.open .act-chev{transform:rotate(180deg)}
 .act-count{display:flex;align-items:baseline;gap:6px}
 .act-count strong{font-size:28px;font-weight:750;color:var(--accent);line-height:1}
 .act-count span{font:10px ui-monospace,monospace;letter-spacing:2px;opacity:.5;text-transform:uppercase}
@@ -18901,7 +19016,8 @@ button.mini.danger.armed ha-icon{color:#fff}
 .act-since{flex-shrink:0;font:9.5px ui-monospace,monospace;letter-spacing:.5px;opacity:.42;white-space:nowrap}
 .act-row.alert{background:color-mix(in srgb,#ff3d71 18%,transparent);border-color:color-mix(in srgb,#ff3d71 45%,transparent);animation:cyPulse 1.4s ease-in-out infinite}
 @keyframes cyPulse{0%,100%{opacity:1}50%{opacity:.6}}
-.act-more{font:10px ui-monospace,monospace;letter-spacing:1px;opacity:.4;padding-left:4px}
+.act-more{align-self:flex-start;min-height:32px;padding:4px 9px;border-radius:8px;background:transparent;border:1px solid color-mix(in srgb,var(--gc) 26%,transparent);color:inherit;font:10px ui-monospace,monospace;letter-spacing:1px;opacity:.7;cursor:pointer}
+.act-more:hover{opacity:1}
 
 /* Controllo temperatura */
 .th{margin-top:12px}
@@ -20600,7 +20716,7 @@ if (!customElements.get("cyborg-dashboard-card")) {
  * document.currentScript is null for modules and import.meta is a syntax error
  * outside one, so neither survives both loading paths and the test harness.
  */
-const CYBORG_BUILD = "0.81.1";
+const CYBORG_BUILD = "0.82.0";
 
 if (typeof window !== "undefined") {
   // First copy to load wins the element name; record which one that was.

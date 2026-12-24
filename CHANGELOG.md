@@ -4,6 +4,20 @@ Tutte le modifiche rilevanti a questo progetto sono elencate qui, più recenti
 in cima. Formato libero, in italiano, pensato per un riepilogo rapido prima
 di aggiornare via HACS — non un changelog automatico.
 
+## [0.82.0] - 2026-12-24
+
+- **«Attivi ora» è una tendina.** Chiusa mostra quanti dispositivi sono accesi
+  e di che tipo; un tocco apre l'elenco. Nasce chiusa e lo stato resta nel
+  browser, non nel documento. Una sirena che suona si vede sempre. «+N altri»
+  adesso è un pulsante che li mostra tutti.
+- **Lo stato dell'allarme è in testata**, su ogni pagina e nel chiosco: grigio
+  non attivo, azzurro in casa, verde fuori casa, viola notte, giallo durante il
+  conto alla rovescia, rosso se è scattato. Un tocco apre la centrale. Se la
+  centrale non risponde dice «Non raggiungibile», mai «Non attivo».
+- **Un colore solo per ogni stato**: anche la card della centrale e la riga
+  nelle stanze usano la stessa tabella. Prima spento era verde e «In casa» e
+  «Fuori casa» erano lo stesso azzurro.
+
 ## [0.81.1] - 2026-12-23
 
 «Non deve vedere gli helper come dispositivi accesi.» La card **Attivi ora**

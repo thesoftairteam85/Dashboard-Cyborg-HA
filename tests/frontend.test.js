@@ -1093,6 +1093,7 @@ ok("meteo: temperatura mostrata", whtml.includes("26"));
 ok("meteo: nessun undefined", !/>undefined</.test(whtml));
 
 const acard = wsec.items.find(i => i.type === "active");
+el._actOpen = { [acard.id]: true };   // la card nasce chiusa dalla 0.82.0
 const ahtml = el._renderCard(acard, wsec);
 ok("attivi: conta i dispositivi accesi", /class="act-count"/.test(ahtml));
 ok("attivi: media player in riproduzione incluso", ahtml.includes("TV"));
@@ -2158,7 +2159,66 @@ ok("il clima mostra temperatura attuale e impostata",
    && climaGroup.group.detail(states["climate.thermostat"]).includes("21°"),
    climaGroup.group.detail(states["climate.thermostat"]));
 
+// -- la tendina (0.82.0) ----------------------------------------------------
 el.render();
+{
+  const chiusa = el._activeBody(actCard);
+  ok("Attivi ora nasce chiusa: niente righe di luci", !chiusa.includes("light.piantana") && chiusa.includes('aria-expanded="false"'));
+  ok("chiusa dice comunque quanti e di che tipo", (chiusa.match(/class="act-chip"/g) || []).length === grouped.length
+     && chiusa.includes("<strong>" + grouped.reduce((n, g) => n + g.rows.length, 0) + "</strong>"));
+  ok("una sirena che suona si vede anche da chiusa", chiusa.includes("act-row alert"));
+  const firma = el._buildSignature();
+  el._actOpen = { actcard: true };
+  ok("aprire la tendina ridisegna", el._buildSignature() !== firma);
+  ok("aperta mostra i dispositivi", el._activeBody(actCard).includes("light.piantana"));
+  ok("una card non apre l'altra", !el._activeBody({ ...actCard, id: "altra" }).includes("light.piantana"));
+  const stretta = { ...actCard, max: 3 };
+  const perse = {};
+  for (let i = 0; i < 9; i += 1) perse["light.extra_" + i] = S("on", { friendly_name: "Extra " + i });
+  Object.assign(states, perse);
+  const conta = () => (el._activeBody(stretta).match(/data-toggle-entity="light\.extra_/g) || []).length;
+  ok("oltre il limite c'e' un pulsante, non una scritta morta", conta() < 9 && el._activeBody(stretta).includes("data-act-full"));
+  el._actFull = { actcard: true };
+  ok("e il pulsante li mostra tutti", conta() === 9 && !el._activeBody(stretta).includes("data-act-full"), String(conta()));
+  el._actFull = {};
+  for (const id of Object.keys(perse)) delete states[id];
+}
+
+// -- l'allarme in testata (0.82.0) -------------------------------------------
+{
+  const salvati = {};
+  for (const id of Object.keys(states)) if (id.startsWith("alarm_control_panel.")) { salvati[id] = states[id]; delete states[id]; }
+  ok("senza centrale nessuna pastiglia", el._alarmPill() === "");
+  states["alarm_control_panel.ezviz"] = S("disarmed", { friendly_name: "EZVIZ" });
+  ok("con una sola centrale si usa quella", el._alarmMain() === "alarm_control_panel.ezviz");
+  states["alarm_control_panel.altra"] = S("disarmed", {});
+  ok("con due e nessun indizio non si sceglie", el._alarmMain() === null);
+  states["alarm_control_panel.alarmo"] = S("armed_home", { arm_mode: "armed_home", open_sensors: null, bypassed_sensors: null });
+  ok("fra tante vince Alarmo", el._alarmMain() === "alarm_control_panel.alarmo");
+  actCard.entity_id = "alarm_control_panel.altra";
+  ok("ma comanda la card messa dall'utente", el._alarmMain() === "alarm_control_panel.altra");
+  actCard.entity_id = "";
+  const vista = (s) => {
+    states["alarm_control_panel.alarmo"].state = s;
+    const h = el._alarmPill();
+    return { t: (h.match(/<strong>([^<]*)/) || [])[1], c: (h.match(/--al:(#\w+)/) || [])[1] };
+  };
+  const casa = vista("armed_home"), fuori = vista("armed_away"), spento = vista("disarmed"),
+    conto = vista("arming"), scatta = vista("triggered"), muta = vista("unavailable");
+  ok("le parole sono quelle giuste", [casa.t, fuori.t, spento.t].join() === "In casa,Fuori casa,Non attivo", [casa.t, fuori.t, spento.t].join());
+  ok("in casa, fuori, spento, conto e allarme hanno cinque colori diversi",
+     new Set([casa.c, fuori.c, spento.c, conto.c, scatta.c]).size === 5);
+  ok("una centrale muta non si dichiara non attiva", muta.t === "Non raggiungibile", muta.t);
+  const f1 = el._buildSignature();
+  states["alarm_control_panel.alarmo"].state = "armed_away";
+  ok("il cambio di stato ridisegna la testata", el._buildSignature() !== f1);
+  el._signature = ""; el.render();
+  ok("la pastiglia e' in testata e apre la centrale",
+     /class="tools">\s*<button class="alarm-pill armed"[^>]*data-more-info="alarm_control_panel\.alarmo"/.test(el.innerHTML));
+  for (const id of ["ezviz", "altra", "alarmo"]) delete states["alarm_control_panel." + id];
+  Object.assign(states, salvati);
+}
+el._signature = ""; el.render();
 let a17 = el.innerHTML;
 ok("la card mostra i gruppi", a17.includes("act-group") && a17.includes("Luci accese"));
 ok("ogni gruppo ha un pulsante di spegnimento", (a17.match(/data-act-off="/g) || []).length >= 5);
@@ -2664,6 +2724,7 @@ console.log("\n== 23. AZIONE AL TOCCO, ROTAZIONE, SEZIONI-PAGINA ==");
 
   const actCard = { id: "ac9", type: "active", entity_id: "", name: "", size: "lg",
     appearance: {}, states: {}, actions: {}, domains: [], max: 12, exclude: [], row_action: "more-info" };
+  el._actOpen = { ac9: true };
   ok("anche attivi ora rispetta i dettagli",
      !el._activeBody(actCard).includes("data-toggle-entity"));
 
