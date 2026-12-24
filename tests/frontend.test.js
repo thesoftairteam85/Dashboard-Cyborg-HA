@@ -2218,6 +2218,28 @@ el.render();
   for (const id of ["ezviz", "altra", "alarmo"]) delete states["alarm_control_panel." + id];
   Object.assign(states, salvati);
 }
+// -- il lucchetto di Claude (0.83.0) -----------------------------------------
+{
+  const utente = el._hass.user;
+  el._hass.user = { is_owner: true, is_admin: true };
+  ok("senza serratura nessun lucchetto", el._claudePill() === "");
+  states["switch.accesso_claude"] = S("off", { friendly_name: "Accesso Claude", cyborg_serratura: true, fino_a: null });
+  ok("chiusa si dichiara chiusa", el._claudePill().includes("<strong>Chiuso"));
+  el._confirmed(el._delKey("claude", "switch.accesso_claude"));
+  ok("il primo tocco chiede conferma", el._claudePill().includes("Tocca per aprire 1 ora"));
+  el._confirmed(el._delKey("claude", "switch.accesso_claude"));
+  const f = new Date(2026, 11, 24, 18, 5);
+  const firma = el._buildSignature();
+  states["switch.accesso_claude"] = S("on", { cyborg_serratura: true, fino_a: f.toISOString() });
+  ok("aperta dice fino a quando", el._claudePill().includes("Aperto fino alle 18:05"), el._claudePill());
+  ok("e la testata si ridisegna", el._buildSignature() !== firma);
+  states["switch.accesso_claude"].state = "unavailable";
+  ok("se la serratura e' guasta non si finge chiusa ne' aperta", el._claudePill().includes("Bloccato") && el._claudePill().includes("disabled"));
+  el._hass.user = { is_owner: false, is_admin: true };
+  ok("chi non e' proprietario non lo vede", el._claudePill() === "");
+  delete states["switch.accesso_claude"];
+  el._hass.user = utente;
+}
 el._signature = ""; el.render();
 let a17 = el.innerHTML;
 ok("la card mostra i gruppi", a17.includes("act-group") && a17.includes("Luci accese"));

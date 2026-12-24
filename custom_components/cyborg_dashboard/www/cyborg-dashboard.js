@@ -3294,6 +3294,8 @@ class CyborgDashboard extends HTMLElement {
     // La pastiglia dell'allarme sta su ogni pagina, mappa compresa.
     const alarmId = this._alarmMain();
     if (alarmId) parts.push("al:" + alarmId + "=" + ((this._hass.states[alarmId] || {}).state || "?"));
+    const lockId = this._claudeLock();
+    if (lockId) parts.push("cl:" + this._hass.states[lockId].state + (this._hass.states[lockId].attributes.fino_a || ""));
     parts.push("ao:" + JSON.stringify([this._actOpen || {}, this._actFull || {}]));
     // Lo stato dell'aggiornamento e' sempre nella firma, anche col pannello
     // chiuso: la pastiglia della versione in testata deve accendersi da sola
@@ -6952,6 +6954,40 @@ class CyborgDashboard extends HTMLElement {
     return `<button class="alarm-pill ${esc(phase)}" style="--al:${esc(alarmTone(state))}"
         data-more-info="${esc(id)}" aria-label="Allarme: ${esc(word)}" title="Allarme: ${esc(word)} — tocca per aprirlo">
         <ha-icon icon="${esc(icon)}"></ha-icon><span><small>ALLARME</small><strong>${esc(word)}</strong></span>
+      </button>`;
+  }
+
+  /** L'interruttore della serratura di Claude, se questa casa ne ha uno. */
+  _claudeLock() {
+    const states = (this._hass && this._hass.states) || {};
+    return Object.keys(states).find((id) => domainOf(id) === "switch"
+      && states[id].attributes && states[id].attributes.cyborg_serratura === true) || null;
+  }
+
+  /**
+   * Il lucchetto dell'accesso di Claude.
+   *
+   * Lo vede solo il proprietario, che e' anche l'unico da cui il server
+   * accetta l'apertura. Aprire vuole due tocchi, chiudere uno: l'errore che
+   * costa e' aprire per sbaglio, non chiudere.
+   */
+  _claudePill() {
+    const id = this._claudeLock();
+    const user = (this._hass && this._hass.user) || {};
+    if (!id || !user.is_owner) return "";
+    const st = this._hass.states[id];
+    const open = st.state === "on";
+    const dead = st.state !== "on" && st.state !== "off";
+    const armed = !open && !dead && this._isArmed(this._delKey("claude", id));
+    const until = open && st.attributes.fino_a ? new Date(st.attributes.fino_a) : null;
+    const hhmm = until && !Number.isNaN(until.getTime())
+      ? String(until.getHours()).padStart(2, "0") + ":" + String(until.getMinutes()).padStart(2, "0") : "";
+    const word = dead ? "Bloccato" : open ? "Aperto" + (hhmm ? " fino alle " + hhmm : "")
+      : armed ? "Tocca per aprire 1 ora" : "Chiuso";
+    const tone = open || armed ? "#ffb020" : "#8ea3b8";
+    return `<button class="alarm-pill claude" style="--al:${tone}" data-claude-lock="${esc(id)}" ${dead ? "disabled" : ""}
+        aria-label="Accesso Claude: ${esc(word)}" title="${open ? "Tocca per chiudere subito" : "Accesso di Claude a Home Assistant"}">
+        <ha-icon icon="${open ? "mdi:lock-open-variant" : "mdi:lock"}"></ha-icon><span><small>ACCESSO CLAUDE</small><strong>${esc(word)}</strong></span>
       </button>`;
   }
 
@@ -14826,6 +14862,7 @@ class CyborgDashboard extends HTMLElement {
           </div>
           <div class="tools">
             ${this._alarmPill()}
+            ${this._claudePill()}
             ${this._saved ? '<span class="status ok"><ha-icon icon="mdi:check"></ha-icon> SALVATO</span>' : ""}
             ${this._editing && this._dirty && !this._saved ? '<span class="status warn"><ha-icon icon="mdi:content-save-alert-outline"></ha-icon> MODIFICHE NON SALVATE</span>' : ""}
             ${this._error ? `<span class="status err">${esc(this._error)}</span>` : ""}
@@ -17051,6 +17088,14 @@ class CyborgDashboard extends HTMLElement {
       };
     });
 
+    all("[data-claude-lock]").forEach((el) => {
+      el.onclick = () => {
+        const id = el.getAttribute("data-claude-lock");
+        const open = (this._hass.states[id] || {}).state === "on";
+        if (!open && !this._confirmed(this._delKey("claude", id))) return;
+        this._hass.callService("switch", open ? "turn_off" : "turn_on", { entity_id: id });
+      };
+    });
     all("[data-act-open]").forEach((el) => {
       el.onclick = (ev) => {
         // In modifica il clic deve salire: e' lui che seleziona la card.
@@ -20716,7 +20761,7 @@ if (!customElements.get("cyborg-dashboard-card")) {
  * document.currentScript is null for modules and import.meta is a syntax error
  * outside one, so neither survives both loading paths and the test harness.
  */
-const CYBORG_BUILD = "0.82.0";
+const CYBORG_BUILD = "0.83.0";
 
 if (typeof window !== "undefined") {
   // First copy to load wins the element name; record which one that was.

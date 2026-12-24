@@ -4,6 +4,19 @@ Tutte le modifiche rilevanti a questo progetto sono elencate qui, più recenti
 in cima. Formato libero, in italiano, pensato per un riepilogo rapido prima
 di aggiornare via HACS — non un changelog automatico.
 
+## [0.83.0] - 2026-12-24
+
+- **La serratura «Accesso Claude».** Chi ha in HA un utente chiamato «Claude»
+  trova un lucchetto in testata, chiuso di base: a serratura chiusa il server
+  rifiuta quell'utente anche con un token valido, fa cadere le connessioni
+  aperte e annulla i link firmati. La apre solo il proprietario, con due
+  tocchi, per un'ora; si richiude da sola, a ogni riavvio e se Cyborg viene
+  disattivato. I token non vengono cancellati, come farebbe invece Home
+  Assistant disattivando l'utente. A ogni cambio parte l'evento
+  `cyborg_dashboard_serratura`, che dice anche se nel frattempo sono nati nuovi
+  utenti. Se un aggiornamento di HA la rende incompatibile resta chiusa.
+  Provata su un Home Assistant 2026.12.3 vero (`tests/claude_lock_e2e.py`).
+
 ## [0.82.0] - 2026-12-24
 
 - **«Attivi ora» è una tendina.** Chiusa mostra quanti dispositivi sono accesi
