@@ -177,4 +177,49 @@ rows = log.async_list(10)
 assert rows[0]["id"] == "cy-2" and rows[0]["read"] is False   # newest first
 assert rows[1]["read"] is True
 
-print("notifiche: letto/da leggere ed eliminazione ok")
+# -- i comandi silenziosi per il telefono non sono avvisi (0.84.1) -----------
+# 25/12/2026: otto "request_location_update" in fila nella card di Oscar.
+def _chiama(log, servizio, dominio="notify", **dati):
+    log._on_service_call(types.SimpleNamespace(
+        data={"domain": dominio, "service": servizio, "service_data": dati}))
+
+
+log = fresh(0)
+for comando in ("request_location_update", "clear_notification", "clear_badge",
+                "command_update_sensors", " request_location_update "):
+    _chiama(log, "mobile_app_iphone_di_oscar", message=comando)
+_chiama(log, "send_message", message="request_location_update",
+        entity_id="notify.mobile_app_iphone_di_lisa")
+assert len(log._entries) == 0, list(log._entries)
+# gli avvisi veri restano, anche quando citano un comando o arrivano da Telegram
+_chiama(log, "mobile_app_iphone_di_oscar", message="Allarme inserito", title="Casa")
+_chiama(log, "mobile_app_iphone_di_oscar", message="request_location_update non riuscito")
+_chiama(log, "mobile_app_iphone_di_oscar", message="command_ non valido")
+_chiama(log, "send_message", dominio="telegram_bot", message="clear_badge")
+assert len(log._entries) == 4, list(log._entries)
+
+# quelli gia' registrati spariscono all'avvio, gli altri no
+log = N.NotificationLog(object())
+store = _FakeStore()
+
+
+async def _load_comandi():
+    return {"seq": 3, "entries": [
+        {"message": "request_location_update", "id": "cy-1", "read": False,
+         "service": "notify.mobile_app_iphone_di_lisa"},
+        {"message": "Allarme inserito", "id": "cy-2", "read": False,
+         "service": "notify.mobile_app_iphone_di_lisa"},
+        {"message": "clear_badge", "id": "cy-3", "read": False,
+         "service": "telegram_bot.send_message"},
+    ]}
+
+
+store.async_load = _load_comandi
+log._store = store
+log._hass = types.SimpleNamespace(bus=types.SimpleNamespace(
+    async_listen=lambda *a, **kw: (lambda: None)))
+asyncio.run(log.async_start())
+assert [e["id"] for e in log._entries] == ["cy-2", "cy-3"], list(log._entries)
+assert log.async_unread() == 2
+
+print("notifiche: letto/da leggere, eliminazione e comandi silenziosi ok")

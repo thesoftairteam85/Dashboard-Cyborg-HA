@@ -69,6 +69,15 @@ TELEGRAM_SILENT_SERVICES = frozenset({
     "send_chat_action", "set_message_reaction", "edit_replymarkup",
 })
 
+#: Comandi per l'app del telefono: passano da ``notify.*`` ma il telefono li
+#: esegue in silenzio invece di mostrarli (elenco della documentazione
+#: Companion). Non sono avvisi: il 25/12/2026 otto ``request_location_update``
+#: hanno riempito il registro di righe che nessuno poteva leggere.
+MOBILE_COMMANDS = frozenset({
+    "request_location_update", "clear_notification", "clear_badge",
+    "delete_alert", "update_complications", "update_widgets", "remove_channel",
+})
+
 #: Incoming Telegram events (verified in telegram_bot/const.py, core 2026.8.3).
 INCOMING_EVENTS = ("telegram_text", "telegram_command", "telegram_callback")
 
@@ -90,6 +99,18 @@ def _clean(value: Any, limit: int = 600) -> str:
         return ""
     text = str(value).strip()
     return text[:limit]
+
+
+def _is_command(message: Any) -> bool:
+    """True se il testo e' un comando per l'app e non un messaggio.
+
+    Confronto sul testo INTERO: "command_" da solo come prefisso, il resto per
+    uguaglianza. Un avviso vero che cita un comando resta un avviso.
+    """
+    text = str(message or "").strip()
+    return text in MOBILE_COMMANDS or (
+        text.startswith("command_") and " " not in text
+    )
 
 
 def _channel_of(domain: str, service: str, data: dict[str, Any]) -> tuple[str, str]:
@@ -138,6 +159,11 @@ class NotificationLog:
         if isinstance(stored, dict):
             for entry in stored.get("entries") or []:
                 if isinstance(entry, dict) and entry.get("message"):
+                    # Comandi registrati prima della 0.84.1: spariscono da soli.
+                    if str(entry.get("service", "")).startswith("notify.") and _is_command(
+                        entry["message"]
+                    ):
+                        continue
                     # Entries written before read tracking existed default to
                     # READ. Defaulting them to unread would greet the user with
                     # a badge of 120 "new" alerts from last month on the first
@@ -194,6 +220,9 @@ class NotificationLog:
         if not message:
             # A notification with no text is not something to show: photo and
             # location sends without a caption fall here, as do malformed calls.
+            return
+
+        if domain == "notify" and _is_command(message):
             return
 
         channel, label = _channel_of(domain, service, data)

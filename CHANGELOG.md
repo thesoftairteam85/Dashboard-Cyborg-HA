@@ -4,6 +4,13 @@ Tutte le modifiche rilevanti a questo progetto sono elencate qui, più recenti
 in cima. Formato libero, in italiano, pensato per un riepilogo rapido prima
 di aggiornare via HACS — non un changelog automatico.
 
+## [0.84.1] - 2026-12-26
+
+### Corretto
+- **Notifiche**: i comandi silenziosi per l'app del telefono (richiesta di
+  posizione, pulizia dei badge, aggiornamento dei widget...) non vengono piu'
+  registrati come avvisi, e quelli gia' in elenco spariscono all'avvio.
+
 ## [0.84.0] - 2026-12-25
 
 «Mi piacerebbe che ogni utente possa scegliere quale stile avere in Cyborg.
