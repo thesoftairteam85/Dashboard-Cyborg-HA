@@ -4,6 +4,87 @@ Tutte le modifiche rilevanti a questo progetto sono elencate qui, più recenti
 in cima. Formato libero, in italiano, pensato per un riepilogo rapido prima
 di aggiornare via HACS — non un changelog automatico.
 
+## [0.84.0] - 2026-12-25
+
+«Mi piacerebbe che ogni utente possa scegliere quale stile avere in Cyborg.
+Quella attuale la chiamerei Hacker; sarebbe bello qualcosa di caldo e
+morbido» — «tipo una adesso potrebbe avere lo stile natalizio».
+
+### Tre stili, uno per utente
+
+- **Hacker** — quello di sempre, identico: neon su nero, etichette da
+  terminale, bagliori. Tutte le 513 prove visive di prima passano senza
+  ritocchi.
+- **Camino** — caldo e morbido: caramello su legno scuro, crema per il
+  testo, angoli tondi, pulsanti a pillola, ombre morbide al posto dei
+  bagliori, etichette in un carattere arrotondato invece che da terminale.
+- **Natale** — verde abete, oro e rosso mirtillo, titoli con le grazie, un
+  nastro sotto la testata e una neve leggera che cade **dietro** le card.
+
+Il pulsante **STILE** è in testata, per tutti — anche sul tablet in modalità
+chiosco, perché è una preferenza del proprio utente e non una modifica della
+dashboard. Tre anteprime disegnate con i colori dello stile che
+rappresentano: si sceglie guardando.
+
+### Per utente, non per dashboard e non per browser
+
+La scelta si salva in Home Assistant con `frontend/set_user_data` (verificato
+su core 2026.12.2: vale anche per chi non è amministratore) e si ascolta con
+`frontend/subscribe_user_data`. Quindi: Lisa sceglie dal telefono e il suo
+stile la segue su ogni dispositivo in cui entra col suo utente, **nello stesso
+istante**, senza ricaricare; il tablet del corridoio ha il suo utente e il suo
+stile; nessuno deve salvare la dashboard. Per non mostrare un lampo di Hacker a
+chi ha scelto il Camino, all'apertura si usa l'ultima scelta vista su quel
+browser finché Home Assistant non risponde.
+
+Chi non ha ancora scelto vede lo **STILE PREDEFINITO**, nuovo campo nella
+Struttura accanto al colore tema. Se il salvataggio per l'utente fallisce, lo
+stile resta applicato su quello schermo e il pannello lo dice: sugli altri
+dispositivi resta quello di prima, e lasciarlo credere sarebbe peggio.
+
+### Come è fatto
+
+- Uno stile **non riscrive** il CSS di Cyborg: ridefinisce sul pannello le
+  variabili di Home Assistant che il CSS usa già (fondo, superfici, testo,
+  linee) più due sue: `--cy-mono` (il carattere delle etichette, 168 punti
+  convertiti) e `--cy-glow` (l'intensità dei bagliori, 27 punti). Hacker non
+  ne ridefinisce nessuna.
+- I colori delle sezioni li ha scelti l'utente, ma per lo stile in cui li
+  vedeva: un ciano neon in mezzo al caramello stona. Ogni stile li
+  **traduce** (`cyStyleAccent`, calcolata in OKLab): il Camino li scalda e
+  ne taglia la saturazione restando distinguibili fra loro, il Natale li porta
+  al colore della sua tavolozza più vicino come tinta (un allarme diventa
+  rosso mirtillo, una luce oro). Il dato salvato non cambia: tornando a
+  Hacker i colori sono quelli di prima.
+- Il nodo **Casa** del Flusso energetico negli altri stili ha il colore "casa"
+  dello stile, non la traduzione del ciano: nel Natale sarebbe finito oro come
+  il Solare.
+- Il foglio degli stili sta **fuori** dall'innerHTML che il pannello
+  ricostruisce a ogni stato: adottato una volta dalla radice che contiene il
+  pannello (dentro Home Assistant è uno shadow root, e un foglio in `<head>`
+  non lo raggiungerebbe). Altrimenti la neve ripartirebbe da capo ogni due
+  secondi.
+- La neve muove solo `transform` (lavoro della scheda grafica, non del
+  processore: conta su un tablet da parete), si ferma se il sistema chiede
+  meno movimento e se nella dashboard le animazioni sono spente.
+
+### Il difetto trovato a occhio, e la prova che ora lo vede
+
+La prima versione del Camino dava ai pulsanti un testo scuro: giusto sui
+pulsanti pieni, illeggibile su quelli trasparenti — i modi dell'allarme
+erano scuri su fondo scuro, contrasto 1,06. Corretto, e scritta la prova che
+mancava: per ogni stile si misura il contrasto di ogni testo delle card
+contro il suo fondo, e nessuno stile può avere più testi sotto 3:1 di
+Hacker. Reinserito il difetto, la prova cade con l'elenco esatto dei cinque
+testi.
+
+### Prove
+
+Visiva 513 → **535** (22 sugli stili: Hacker invariato, scelta salvata per
+utente, arrivo da un altro dispositivo, neve, movimento ridotto, animazioni
+spente, salvataggio fallito, stile sconosciuto, telefono). Frontend
+1776 → **1801**. Schema: forma dello stile predefinito.
+
 ## [0.83.0] - 2026-12-24
 
 - **La serratura «Accesso Claude».** Chi ha in HA un utente chiamato «Claude»

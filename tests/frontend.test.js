@@ -1912,6 +1912,63 @@ ok("oltre il tetto si tengono le PRIME date, come fa il server",
    Object.keys(alTetto.exceptions).length === MAX_EXC_JS
    && Object.keys(alTetto.exceptions).sort()[0] === "2027-01-01");
 
+// --- 58b-ter. Stili: ogni utente il suo -------------------------------------
+// Hacker non traduce niente: e' il pannello di prima, colore per colore.
+ok("Hacker lascia i colori come sono", cyStyleAccent("#ff3d71", "hacker") === "#ff3d71");
+ok("uno stile sconosciuto vale Hacker", cyStyleAccent("#ff3d71", "pippo") === "#ff3d71");
+ok("un colore che non e' un esadecimale passa intatto", cyStyleAccent("var(--x)", "camino") === "var(--x)");
+// Il ciano di serie vuol dire "non ho scelto": diventa il colore dello stile.
+ok("il ciano di serie nel Camino diventa caramello", cyStyleAccent("#00e5ff", "camino") === "#e0955a");
+ok("e nel Natale oro", cyStyleAccent("#00E5FF", "natale") === "#d8b25a");
+const camRosso = cyStyleAccent("#ff3d71", "camino");
+const labCam = cyToOklab(cyHexRgb(camRosso));
+ok("il Camino ammorbidisce: un rosso neon resta rosso ma senza gridare",
+   camRosso !== "#ff3d71" && Math.hypot(labCam[1], labCam[2]) <= 0.116 && labCam[0] >= 0.639 && labCam[0] <= 0.841,
+   camRosso + " " + labCam.map((v) => v.toFixed(3)).join(","));
+const camTutti = ["#ff3d71", "#06d6a0", "#ffd166", "#4361ee", "#c77dff"].map((c) => cyStyleAccent(c, "camino"));
+ok("e le sezioni restano distinguibili fra loro", new Set(camTutti).size === 5, camTutti.join());
+ok("Natale: l'allarme diventa rosso mirtillo", cyStyleAccent("#ff3d71", "natale") === "#d0434f");
+ok("Natale: il verde agrifoglio", cyStyleAccent("#06d6a0", "natale") === "#3fa36a");
+ok("Natale: il giallo oro", cyStyleAccent("#ffd166", "natale") === "#d8b25a");
+ok("Natale: il blu ghiaccio", cyStyleAccent("#4361ee", "natale") === "#8fc3d6");
+ok("Natale: un grigio diventa color neve, non un colore a caso", cyStyleAccent("#93a3b5", "natale") === "#efe6d6");
+ok("i colori si convertono avanti e indietro senza perdere niente",
+   cyRgbHex(cyFromOklab(cyToOklab(cyHexRgb("#3fa36a")))) === "#3fa36a");
+
+const elSty = new Cls();
+elSty._hass = Object.assign({}, hass, { user: { id: "u1", name: "Lisa", is_admin: false } });
+elSty._dashboard = { theme: {}, pages: [] };
+let dipintiSty = 0;
+elSty.render = () => { dipintiSty += 1; };
+ok("di serie lo stile e' Hacker", elSty._styleId() === "hacker");
+elSty._dashboard.theme.style = "natale";
+ok("senza una scelta dell'utente vale il predefinito della dashboard", elSty._styleId() === "natale");
+elSty._userStyle = "camino";
+ok("la scelta dell'utente vale piu' del predefinito", elSty._styleId() === "camino");
+elSty._userStyle = "pippo";
+ok("una scelta che il pannello non conosce vale come non fatta", elSty._styleId() === "natale");
+elSty._userStyle = null;
+elSty._dirty = false;
+elSty._onUserStyle({ value: "camino" });
+ok("uno stile arrivato da un altro dispositivo si applica", elSty._styleId() === "camino" && dipintiSty > 0);
+ok("e non e' una modifica della dashboard: niente 'modifiche non salvate'", elSty._dirty === false);
+const wsSty = [];
+elSty._hass.callWS = (m) => { wsSty.push(m); return Promise.resolve(null); };
+elSty._setUserStyle("natale");
+ok("scegliere uno stile lo salva per l'utente, con la chiave giusta",
+   wsSty.length === 1 && wsSty[0].type === "frontend/set_user_data" && wsSty[0].key === "cyborg_style" && wsSty[0].value === "natale",
+   JSON.stringify(wsSty));
+ok("e anche scegliere non sporca la dashboard", elSty._dirty === false);
+elSty._setUserStyle("pippo");
+ok("uno stile inesistente non si salva", wsSty.length === 1);
+elSty._styleOpen = true;
+const pannSty = elSty._renderStyles();
+ok("il pannello degli stili mostra le tre scelte",
+   (pannSty.match(/data-style-pick="/g) || []).length === 3, pannSty.slice(0, 120));
+ok("con una sola IN USO, quella giusta",
+   (pannSty.match(/IN USO/g) || []).length === 1 && /Natale <em class="sty-on">IN USO/.test(pannSty));
+ok("e dice per chi vale la scelta", pannSty.includes("<strong>Lisa</strong>"));
+
 // --- 58c. Il ridisegno non deve rubare il campo che si sta scrivendo -----
 // Il difetto vero: `_touch()` chiamava render() dritto, quindi ogni onchange
 // distruggeva e ricreava l <input>. In un <input type="date"> il browser

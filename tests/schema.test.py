@@ -1284,3 +1284,17 @@ _tenute = schema.normalize_item(dict(_wa, exceptions=_molte), 0)["exceptions"]
 assert len(_tenute) == schema.MAX_WASTE_EXCEPTIONS
 assert min(_tenute) == "2027-01-01" and max(_tenute) == "2027-04-30", (min(_tenute), max(_tenute))
 print("schema: orario di esposizione ed eccezioni al tetto ok")
+
+# --- 0.84.0: stile predefinito della dashboard ----------------------------
+# Si controlla la forma, non l'elenco: gli stili vivono nel pannello, e una
+# seconda lista qui divergerebbe alla prima aggiunta.
+_d = schema.normalize_dashboard({"theme": {"style": "camino"}, "pages": []})
+assert _d["theme"]["style"] == "camino"
+_d = schema.normalize_dashboard({"theme": {"style": "nuovo"}, "pages": []})
+assert _d["theme"]["style"] == "nuovo", "un nome ben fatto che il server non conosce resta: lo decide il pannello"
+for _bad in ("<script>", "Camino", 42, "", "x" * 30):
+    _d = schema.normalize_dashboard({"theme": {"style": _bad}, "pages": []})
+    assert "style" not in _d["theme"], _bad
+assert "style" not in schema.normalize_dashboard({"pages": []})["theme"], \
+    "senza scelta niente chiave: vale Hacker, e una dashboard vecchia resta identica"
+print("schema: stile predefinito ok")

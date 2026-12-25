@@ -156,8 +156,21 @@ const SYSDEV="dev-minipc", SP="sensor.minipc_";
 }
 
 let saved=null;
+// I dati per utente di Home Assistant (frontend/set_user_data e
+// frontend/subscribe_user_data), come li tiene core: una mappa per utente,
+// e chi si e' abbonato a una chiave viene avvisato quando cambia.
+window.__USERDATA__=window.__USERDATA__||{};
+window.__USERSUBS__=[];
+window.__WS__=[];
 const hass={states,
   callWS:async(m)=>{
+    window.__WS__.push(m);
+    if(m.type==="frontend/set_user_data"){
+      if(window.__USERDATA_FAIL__) throw new Error("rifiutato");
+      window.__USERDATA__[m.key]=m.value;
+      for(const s of window.__USERSUBS__) if(s.key===m.key) s.cb({value:m.value});
+      return null;
+    }
     if(m.type==="cyborg_dashboard/get") return {dashboard:window.__DASH__};
     if(m.type==="cyborg_dashboard/save"){saved=m.dashboard;return {saved:true,revision:1}}
     if(m.type==="config/area_registry/list") return AREA.map(([area_id,name,icon])=>({area_id,name,icon}));
@@ -274,6 +287,12 @@ const hass={states,
   },
   callService:(d,s,data)=>{window.__CALLS__=(window.__CALLS__||[]).concat([d+"."+s+" "+JSON.stringify(data)])},
   connection:{subscribeMessage:(cb,msg)=>{
+    if(msg.type==="frontend/subscribe_user_data"){
+      const sub={key:msg.key,cb};
+      window.__USERSUBS__.push(sub);
+      setTimeout(()=>cb({value:window.__USERDATA__[msg.key]===undefined?null:window.__USERDATA__[msg.key]}),20);
+      return Promise.resolve(()=>{window.__USERSUBS__=window.__USERSUBS__.filter((x)=>x!==sub);});
+    }
     if(msg.type==="weather/subscribe_forecast"&&msg.forecast_type==="hourly"){
       // deterministic hours: no Math.random, so the screenshots stay stable
       const base=Date.parse("2026-08-24T10:00:00+02:00");

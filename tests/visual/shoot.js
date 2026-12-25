@@ -4035,6 +4035,169 @@ const DEFAULT_DASH = {
   await tel3.screenshot({ path: path.resolve(__dirname, "53-phone-pick.png") });
   await tel3.close();
 
+  // ---- STILI: ogni utente il suo ----------------------------------------
+  //
+  // "Mi piacerebbe che ogni utente possa scegliere quale stile avere: quella
+  // attuale la chiamerei Hacker, sarebbe bello qualcosa di caldo e morbido...
+  // tipo una adesso potrebbe avere lo stile natalizio."
+  //
+  // Si misura: che Hacker sia identico a prima, che la scelta si salvi PER
+  // UTENTE, che arrivi agli altri dispositivi senza toccare niente, e che in
+  // nessuno stile nuovo ci sia piu' testo illeggibile che in Hacker - il
+  // difetto vero trovato a occhio durante il lavoro: i pulsanti dell'allarme
+  // scuri su fondo scuro nel Camino.
+  console.log("\n== STILI: OGNI UTENTE IL SUO ==");
+  const sty = await browser.newPage({ viewport: { width: 1440, height: 1000 }, deviceScaleFactor: 1 });
+  sty.on("pageerror", (e) => errors.push("PAGEERROR: " + e.message));
+  await sty.goto("http://127.0.0.1:8899/harness.html");
+  await sty.waitForFunction("window.__ready === true", { timeout: 15000 });
+  await sty.evaluate((d) => { window.__DEFAULT = d; }, DEFAULT_DASH);
+  await sty.evaluate((o) => window.__mount(JSON.parse(JSON.stringify(window.__DEFAULT)), o),
+    { pageIndex: 0, autoCompose: true, flowCard: true });
+  await sty.waitForTimeout(500);
+  const misuraStile = () => sty.evaluate(() => {
+    const host = window.__EL__;
+    const comp = (c) => {
+      const t = String(c || "");
+      const n = (t.match(/-?[\d.]+/g) || []).map(Number);
+      if (/^color\(srgb/.test(t)) return { rgb: n.slice(0, 3).map((v) => v * 255), a: n.length > 3 ? n[3] : 1 };
+      return { rgb: n.slice(0, 3), a: n.length > 3 ? n[3] : 1 };
+    };
+    const lum = (rgb) => {
+      const [r, g, b] = rgb.map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const fondo = (el) => {
+      for (let e = el; e; e = e.parentElement) {
+        const c = comp(getComputedStyle(e).backgroundColor);
+        if (c.a >= 0.5) return c.rgb;
+      }
+      return comp(getComputedStyle(document.body).backgroundColor).rgb;
+    };
+    const opac = (el) => { let o = 1; for (let e = el; e; e = e.parentElement) o *= Number(getComputedStyle(e).opacity); return o; };
+    const poco = [];
+    let testi = 0;
+    for (const el of document.querySelectorAll("main article.item *")) {
+      const own = Array.from(el.childNodes).some((n) => n.nodeType === 3 && n.textContent.trim().length > 1);
+      if (!own) continue;
+      const r = el.getBoundingClientRect();
+      if (!r.width || !r.height || opac(el) < 0.6) continue;
+      const c = comp(getComputedStyle(el).color);
+      if (c.a < 0.5) continue;
+      testi += 1;
+      const l1 = lum(c.rgb), l2 = lum(fondo(el));
+      const ratio = (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+      if (ratio < 3) poco.push(el.textContent.trim().slice(0, 24) + " " + ratio.toFixed(2));
+    }
+    const card = document.querySelector("main article.item");
+    const sez = document.querySelector("section.dash-section");
+    return {
+      stile: host.getAttribute("data-cy-style"),
+      neve: host.hasAttribute("data-cy-snow"),
+      fondo: getComputedStyle(host).backgroundColor,
+      mono: getComputedStyle(document.querySelector(".sub-txt")).fontFamily,
+      bagliore: card ? getComputedStyle(card).boxShadow : "",
+      accentoSezione: sez ? sez.style.getPropertyValue("--accent").trim() : "",
+      neveAnim: getComputedStyle(host, "::before").animationName,
+      neveContent: getComputedStyle(host, "::before").content,
+      testi, poco,
+    };
+  });
+  const h0 = await misuraStile();
+  ok("di serie e' Hacker", h0.stile === "hacker", JSON.stringify(h0));
+  ok("Hacker non dipinge un fondo suo: resta quello di Home Assistant, come prima",
+     /rgba\(0, 0, 0, 0\)|transparent/.test(h0.fondo), h0.fondo);
+  ok("Hacker tiene le etichette da terminale", /monospace/.test(h0.mono), h0.mono);
+  ok("e i bagliori delle card", /26px/.test(h0.bagliore), h0.bagliore);
+  ok("la prova di leggibilita' prova qualcosa: ci sono testi da misurare", h0.testi > 20, String(h0.testi));
+
+  await sty.evaluate(() => document.querySelector("[data-style-open]").click());
+  await sty.waitForTimeout(250);
+  const opzioni = await sty.evaluate(() => Array.from(document.querySelectorAll("[data-style-pick]")).map((b) => b.getAttribute("data-style-pick")));
+  ok("il pannello STILE offre Hacker, Camino e Natale", opzioni.join() === "hacker,camino,natale", opzioni.join());
+  await sty.evaluate(() => document.querySelector('[data-style-pick="camino"]').click());
+  await sty.waitForTimeout(350);
+  const c1 = await misuraStile();
+  const salvato = await sty.evaluate(() => window.__WS__.filter((m) => m.type === "frontend/set_user_data"));
+  ok("toccando Camino lo stile cambia subito", c1.stile === "camino", JSON.stringify(c1));
+  ok("e si salva PER UTENTE in Home Assistant, non nella dashboard",
+     salvato.length === 1 && salvato[0].key === "cyborg_style" && salvato[0].value === "camino", JSON.stringify(salvato));
+  ok("il Camino ha il suo fondo caldo", c1.fondo === "rgb(27, 20, 16)", c1.fondo);
+  ok("le etichette perdono il carattere da terminale", !/monospace/.test(c1.mono.split(",")[0]), c1.mono);
+  ok("niente bagliori sulle card", !/26px/.test(c1.bagliore), c1.bagliore);
+  ok("il rosso neon della sezione Sicurezza viene ammorbidito, non tenuto com'e'",
+     c1.accentoSezione && c1.accentoSezione.toLowerCase() !== "#ff3d71", c1.accentoSezione);
+  ok("e non c'e' piu' testo illeggibile che in Hacker",
+     c1.poco.length <= h0.poco.length, JSON.stringify({ hacker: h0.poco, camino: c1.poco }));
+  await sty.screenshot({ path: path.resolve(__dirname, "90-stile-camino.png") });
+
+  // Un altro dispositivo dello stesso utente sceglie il Natale: questo
+  // schermo deve cambiare da solo, senza un tocco e senza ricaricare.
+  await sty.evaluate(() => { window.__USERDATA__.cyborg_style = "natale"; for (const s of window.__USERSUBS__) if (s.key === "cyborg_style") s.cb({ value: "natale" }); });
+  await sty.waitForTimeout(350);
+  const n1 = await misuraStile();
+  ok("scelto da un altro dispositivo, qui arriva da solo", n1.stile === "natale", JSON.stringify(n1));
+  ok("nel Natale cade la neve", n1.neve && n1.neveAnim === "cyNeve", JSON.stringify(n1));
+  ok("e il testo resta leggibile come in Hacker",
+     n1.poco.length <= h0.poco.length, JSON.stringify({ hacker: h0.poco, natale: n1.poco }));
+  await sty.screenshot({ path: path.resolve(__dirname, "91-stile-natale.png") });
+  // Un ridisegno (uno stato nuovo) non deve far ripartire la neve: il foglio
+  // degli stili sta fuori dall'innerHTML che si ricostruisce.
+  const fogli = await sty.evaluate(() => {
+    const el = window.__EL__;
+    const prima = document.adoptedStyleSheets.length;
+    for (let i = 0; i < 5; i += 1) el._touch(true);
+    return { prima, dopo: document.adoptedStyleSheets.length, nelPannello: !!el.querySelector("[data-cy-styles]") };
+  });
+  ok("il foglio degli stili si adotta UNA volta, non a ogni ridisegno",
+     fogli.prima === 1 && fogli.dopo === 1 && !fogli.nelPannello, JSON.stringify(fogli));
+  await sty.emulateMedia({ reducedMotion: "reduce" });
+  const n2 = await misuraStile();
+  ok("chi ha chiesto al sistema meno movimento la neve non la vede", n2.neveContent === "none", n2.neveContent);
+  await sty.emulateMedia({ reducedMotion: "no-preference" });
+  await sty.evaluate(() => { const el = window.__EL__; el._dashboard.theme.animations = false; el._touch(true); });
+  const n3 = await misuraStile();
+  ok("e nemmeno chi ha spento le animazioni della dashboard", !n3.neve, JSON.stringify(n3));
+  await sty.evaluate(() => { const el = window.__EL__; el._dashboard.theme.animations = true; el._touch(true); });
+
+  // Il salvataggio fallisce: lo stile resta qui, ma lo si dice.
+  await sty.evaluate(() => { window.__USERDATA_FAIL__ = true; document.querySelector('[data-style-pick="hacker"]').click(); });
+  await sty.waitForTimeout(350);
+  const f1 = await sty.evaluate(() => ({ stile: window.__EL__.getAttribute("data-cy-style"),
+    errore: (document.querySelector(".sty-err") || {}).textContent || "" }));
+  ok("se Home Assistant non salva, lo stile si applica qui e il pannello lo dice",
+     f1.stile === "hacker" && /non sono riuscito a salvarlo/.test(f1.errore), JSON.stringify(f1));
+  await sty.evaluate(() => { window.__USERDATA_FAIL__ = false; });
+
+  // Un valore che il pannello non conosce non rompe niente: vale il
+  // predefinito della dashboard.
+  await sty.evaluate(() => { const el = window.__EL__; el._dashboard.theme.style = "camino";
+    for (const s of window.__USERSUBS__) if (s.key === "cyborg_style") s.cb({ value: "pippo" }); });
+  await sty.waitForTimeout(300);
+  const sty1 = await misuraStile();
+  ok("uno stile sconosciuto vale come 'non scelto': si usa il predefinito della dashboard",
+     sty1.stile === "camino", JSON.stringify(sty1));
+  await sty.close();
+
+  const styTel = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  styTel.on("pageerror", (e) => errors.push("PAGEERROR: " + e.message));
+  await styTel.goto("http://127.0.0.1:8899/harness.html");
+  await styTel.waitForFunction("window.__ready === true", { timeout: 15000 });
+  await styTel.evaluate((d) => { window.__DEFAULT = d; }, DEFAULT_DASH);
+  await styTel.evaluate((o) => window.__mount(JSON.parse(JSON.stringify(window.__DEFAULT)), o), { pageIndex: 0, autoCompose: true });
+  await styTel.waitForTimeout(400);
+  await styTel.evaluate(() => document.querySelector("[data-style-open]").click());
+  await styTel.waitForTimeout(300);
+  const telSty = await styTel.evaluate(() => {
+    const box = document.querySelector(".sty-box").getBoundingClientRect();
+    const btn = document.querySelector("[data-style-open]").getBoundingClientRect();
+    return { top: box.top, bottom: box.bottom, h: innerHeight, w: box.width, vw: innerWidth, btn: btn.width };
+  });
+  ok("da telefono il pulsante STILE c'e' e il pannello sta tutto nello schermo",
+     telSty.btn > 20 && telSty.top >= 0 && telSty.bottom <= telSty.h && telSty.w <= telSty.vw, JSON.stringify(telSty));
+  await styTel.screenshot({ path: path.resolve(__dirname, "92-stile-scelta-tel.png") });
+  await styTel.close();
+
   console.log("\n" + (errors.length ? "ERRORS:\n" + errors.join("\n") : "nessun errore console/pagina"));
   console.log(pass + " passati, " + fail + " falliti");
   await browser.close();

@@ -1537,6 +1537,14 @@ def normalize_dashboard(data: dict[str, Any] | None) -> dict[str, Any]:
     theme = dict(DEFAULT_THEME)
     if isinstance(data.get("theme"), dict):
         theme.update(data["theme"])
+    # Lo stile predefinito (per chi non ne ha scelto uno). Qui si controlla
+    # solo la FORMA, non l'elenco: gli stili esistono nel pannello, e una
+    # seconda lista scritta qui divergerebbe alla prima aggiunta. Un nome che
+    # il pannello non conosce vale Hacker, quindi non rompe niente.
+    if "style" in theme:
+        style = theme.get("style")
+        if not (isinstance(style, str) and re.fullmatch(r"[a-z]{1,24}", style)):
+            theme.pop("style", None)
     result["theme"] = theme
 
     pages = data.get("pages")
