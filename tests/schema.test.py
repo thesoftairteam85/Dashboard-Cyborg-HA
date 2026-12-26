@@ -1297,4 +1297,7 @@ for _bad in ("<script>", "Camino", 42, "", "x" * 30):
     assert "style" not in _d["theme"], _bad
 assert "style" not in schema.normalize_dashboard({"pages": []})["theme"], \
     "senza scelta niente chiave: vale Hacker, e una dashboard vecchia resta identica"
-print("schema: stile predefinito ok")
+assert schema.normalize_dashboard({"theme": {"feste": False}, "pages": []})["theme"]["feste"] is False
+assert "feste" not in schema.normalize_dashboard({"theme": {"feste": "si"}, "pages": []})["theme"]
+assert "feste" not in schema.normalize_dashboard({"pages": []})["theme"], "assente = le decide il pannello (si')"
+print("schema: stile predefinito e feste automatiche ok")

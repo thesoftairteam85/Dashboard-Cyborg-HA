@@ -13,6 +13,13 @@ const fs = require("fs");
   const DEST = path.resolve(__dirname, "panel.js");
   const code = fs.readFileSync(SRC, "utf8");
   fs.writeFileSync(DEST, code);
+  // I caratteri degli stili: il pannello li chiede a /cyborg_dashboard/static/fonts/,
+  // dove li serve l'integrazione. Qui li serve il server statico della
+  // prova, copiati dal sorgente come panel.js.
+  const FSRC = path.resolve(__dirname, "../../custom_components/cyborg_dashboard/www/fonts");
+  const FDST = path.resolve(__dirname, "cyborg_dashboard/static/fonts");
+  fs.mkdirSync(FDST, { recursive: true });
+  for (const f of fs.readdirSync(FSRC)) fs.copyFileSync(path.join(FSRC, f), path.join(FDST, f));
   const build = (code.match(/const CYBORG_BUILD = "([^"]+)"/) || [])[1] || "?";
   console.log("panel.js allineato al sorgente (build " + build + ", " + code.length + " byte)");
 }
@@ -4055,6 +4062,9 @@ const DEFAULT_DASH = {
   await sty.evaluate((o) => window.__mount(JSON.parse(JSON.stringify(window.__DEFAULT)), o),
     { pageIndex: 0, autoCompose: true, flowCard: true });
   await sty.waitForTimeout(500);
+  // Una data fuori da ogni festa: qui si prova la scelta; le feste dopo.
+  await sty.evaluate(() => { window.__EL__._oggiFinto = "2026-07-01T12:00:00"; window.__EL__._touch(true); });
+  await sty.waitForTimeout(150);
   const misuraStile = () => sty.evaluate(() => {
     const host = window.__EL__;
     const comp = (c) => {
@@ -4100,6 +4110,13 @@ const DEFAULT_DASH = {
       accentoSezione: sez ? sez.style.getPropertyValue("--accent").trim() : "",
       neveAnim: getComputedStyle(host, "::before").animationName,
       neveContent: getComputedStyle(host, "::before").content,
+      titolo: getComputedStyle(document.querySelector("h1")).fontFamily,
+      scena: !!document.querySelector(".cy-scena svg"),
+      albero: !!document.querySelector(".cy-scena .cy-stella"),
+      slitta: !!document.querySelector(".cy-scena .cy-slitta"),
+      lucine: document.querySelectorAll(".cy-luci i").length,
+      cappello: !!document.querySelector(".brand .cy-cappello"),
+      animScena: (() => { const e = document.querySelector(".cy-scena .cy-slitta"); return e ? getComputedStyle(e).animationName : ""; })(),
       testi, poco,
     };
   });
@@ -4109,22 +4126,40 @@ const DEFAULT_DASH = {
      /rgba\(0, 0, 0, 0\)|transparent/.test(h0.fondo), h0.fondo);
   ok("Hacker tiene le etichette da terminale", /monospace/.test(h0.mono), h0.mono);
   ok("e i bagliori delle card", /26px/.test(h0.bagliore), h0.bagliore);
+  ok("e in Hacker non compare niente di natalizio", !h0.scena && !h0.lucine && !h0.cappello, JSON.stringify(h0));
   ok("la prova di leggibilita' prova qualcosa: ci sono testi da misurare", h0.testi > 20, String(h0.testi));
 
   await sty.evaluate(() => document.querySelector("[data-style-open]").click());
   await sty.waitForTimeout(250);
   const opzioni = await sty.evaluate(() => Array.from(document.querySelectorAll("[data-style-pick]")).map((b) => b.getAttribute("data-style-pick")));
-  ok("il pannello STILE offre Hacker, Camino e Natale", opzioni.join() === "hacker,camino,natale", opzioni.join());
+  ok("il pannello STILE offre i due stili di tutti i giorni e le tre feste",
+     opzioni.join() === "hacker,camino,natale,sanvalentino,pasqua", opzioni.join());
   await sty.evaluate(() => document.querySelector('[data-style-pick="camino"]').click());
   await sty.waitForTimeout(350);
   const c1 = await misuraStile();
   const salvato = await sty.evaluate(() => window.__WS__.filter((m) => m.type === "frontend/set_user_data"));
   ok("toccando Camino lo stile cambia subito", c1.stile === "camino", JSON.stringify(c1));
   ok("e si salva PER UTENTE in Home Assistant, non nella dashboard",
-     salvato.length === 1 && salvato[0].key === "cyborg_style" && salvato[0].value === "camino", JSON.stringify(salvato));
+     salvato.length === 1 && salvato[0].key === "cyborg_style" && salvato[0].value.stile === "camino" && salvato[0].value.feste === true,
+     JSON.stringify(salvato));
   ok("il Camino ha il suo fondo caldo", c1.fondo === "rgb(27, 20, 16)", c1.fondo);
   ok("le etichette perdono il carattere da terminale", !/monospace/.test(c1.mono.split(",")[0]), c1.mono);
   ok("niente bagliori sulle card", !/26px/.test(c1.bagliore), c1.bagliore);
+  // "Hai cambiato solo colore": su Windows e Android 'ui-rounded' non esiste e
+  // il Camino ricadeva sullo stesso carattere di Hacker. Ora il carattere e'
+  // incluso, e si verifica che il browser l'abbia DAVVERO caricato.
+  const fontCam = await sty.evaluate(async () => { await document.fonts.ready;
+    return { carico: document.fonts.check('16px "Cy Rounded"'), titolo: getComputedStyle(document.querySelector("h1")).fontFamily }; });
+  ok("il Camino ha un carattere suo, incluso nel pacchetto e caricato davvero",
+     fontCam.carico && /^"?Cy Rounded/.test(fontCam.titolo), JSON.stringify(fontCam));
+  const formaCam = await sty.evaluate(() => {
+    const card = document.querySelector("main article.item");
+    const h3 = document.querySelector(".sec-head h3");
+    return { raggio: parseFloat(getComputedStyle(card).borderTopLeftRadius), barra: getComputedStyle(card, "::before").display,
+      maiuscolo: getComputedStyle(h3).textTransform, bordo: getComputedStyle(card).borderTopColor };
+  });
+  ok("e una forma sua: card a cuscino, senza la barra laterale, titoli di sezione non piu' in maiuscolo",
+     formaCam.raggio >= 26 && formaCam.barra === "none" && formaCam.maiuscolo === "none", JSON.stringify(formaCam));
   ok("il rosso neon della sezione Sicurezza viene ammorbidito, non tenuto com'e'",
      c1.accentoSezione && c1.accentoSezione.toLowerCase() !== "#ff3d71", c1.accentoSezione);
   ok("e non c'e' piu' testo illeggibile che in Hacker",
@@ -4138,6 +4173,36 @@ const DEFAULT_DASH = {
   const n1 = await misuraStile();
   ok("scelto da un altro dispositivo, qui arriva da solo", n1.stile === "natale", JSON.stringify(n1));
   ok("nel Natale cade la neve", n1.neve && n1.neveAnim === "cyNeve", JSON.stringify(n1));
+  ok("e c'e' la cartolina: albero con la stella, pupazzo, regali, e la slitta di Babbo Natale",
+     n1.scena && n1.albero && n1.slitta && n1.animScena === "cySlitta", JSON.stringify(n1));
+  ok("le lucine sopra la testata e il cappello di Babbo Natale sull'icona",
+     n1.lucine >= 30 && n1.cappello, JSON.stringify(n1));
+  const fontNat = await sty.evaluate(async () => { await document.fonts.ready;
+    return { natale: document.fonts.check('40px "Cy Natale"'), serif: document.fonts.check('16px "Cy Serif"'),
+      titolo: getComputedStyle(document.querySelector("h1")).fontFamily }; });
+  ok("il titolo nel carattere natalizio, il resto in un serif: tutti e due caricati",
+     fontNat.natale && fontNat.serif && /^"?Cy Natale/.test(fontNat.titolo), JSON.stringify(fontNat));
+  // Il pannello ricostruisce il suo HTML a ogni stato nuovo. Senza lo
+  // sfasamento calcolato sull'orologio la slitta tornerebbe al punto di
+  // partenza ogni due secondi.
+  // Si confronta la posizione della slitta nel suo giro con l'orologio: con
+  // lo sfasamento le due coincidono sempre, senza la slitta sarebbe sempre
+  // a pochi istanti dalla partenza, cioe' dall'ultimo ridisegno.
+  const fase = await sty.evaluate(async () => {
+    const misura = () => {
+      const a = document.querySelector(".cy-slitta").getAnimations()[0];
+      const giro = a.effect.getComputedTiming().progress * 30;
+      const orologio = (Date.now() / 1000) % 30;
+      let d = Math.abs(giro - orologio); if (d > 15) d = 30 - d;
+      return +d.toFixed(2);
+    };
+    const prima = misura();
+    window.__EL__._touch(true);
+    await new Promise((r) => setTimeout(r, 50));
+    return { prima, dopo: misura() };
+  });
+  ok("uno stato nuovo non fa ripartire la slitta: e' sempre dove dice l'orologio",
+     fase.prima < 1 && fase.dopo < 1, JSON.stringify(fase));
   ok("e il testo resta leggibile come in Hacker",
      n1.poco.length <= h0.poco.length, JSON.stringify({ hacker: h0.poco, natale: n1.poco }));
   await sty.screenshot({ path: path.resolve(__dirname, "91-stile-natale.png") });
@@ -4149,11 +4214,15 @@ const DEFAULT_DASH = {
     for (let i = 0; i < 5; i += 1) el._touch(true);
     return { prima, dopo: document.adoptedStyleSheets.length, nelPannello: !!el.querySelector("[data-cy-styles]") };
   });
-  ok("il foglio degli stili si adotta UNA volta, non a ogni ridisegno",
-     fogli.prima === 1 && fogli.dopo === 1 && !fogli.nelPannello, JSON.stringify(fogli));
+  // Due fogli: i caratteri e gli stili. Qui il pannello sta nel documento,
+  // quindi finiscono tutti e due li'; dentro Home Assistant gli stili vanno
+  // nello shadow root e i caratteri restano nel documento.
+  ok("i fogli (caratteri e stili) si adottano UNA volta, non a ogni ridisegno",
+     fogli.prima === 2 && fogli.dopo === 2 && !fogli.nelPannello, JSON.stringify(fogli));
   await sty.emulateMedia({ reducedMotion: "reduce" });
   const n2 = await misuraStile();
   ok("chi ha chiesto al sistema meno movimento la neve non la vede", n2.neveContent === "none", n2.neveContent);
+  ok("e la slitta resta ferma, parcheggiata in cielo", n2.animScena === "none", n2.animScena);
   await sty.emulateMedia({ reducedMotion: "no-preference" });
   await sty.evaluate(() => { const el = window.__EL__; el._dashboard.theme.animations = false; el._touch(true); });
   const n3 = await misuraStile();
@@ -4177,6 +4246,48 @@ const DEFAULT_DASH = {
   const sty1 = await misuraStile();
   ok("uno stile sconosciuto vale come 'non scelto': si usa il predefinito della dashboard",
      sty1.stile === "camino", JSON.stringify(sty1));
+  // ---- le feste arrivano da sole -----------------------------------------
+  // "Con questa versione il design Natale deve rimanere fino al 7 gennaio
+  // 2027, da li' si rimette Hacker; poi Pasqua, San Valentino... con una
+  // settimana di anticipo, e sparire il giorno dopo."
+  const festaA = async (giorno, valore) => sty.evaluate(([g, v]) => {
+    const el = window.__EL__;
+    el._dashboard.theme.style = undefined;
+    el._oggiFinto = g + "T10:00:00";
+    for (const s of window.__USERSUBS__) if (s.key === "cyborg_style") s.cb({ value: v });
+    el._touch(true);
+    return el.getAttribute("data-cy-style");
+  }, [giorno, valore]);
+  ok("chi non ha scelto, il 26 dicembre vede Natale", (await festaA("2026-12-26", null)) === "natale");
+  ok("il 6 gennaio ancora Natale", (await festaA("2027-01-06", null)) === "natale");
+  ok("il 7 gennaio torna Hacker da solo", (await festaA("2027-01-07", null)) === "hacker");
+  ok("il 7 febbraio arriva San Valentino", (await festaA("2027-02-07", null)) === "sanvalentino");
+  const v1 = await misuraStile();
+  ok("e a San Valentino il testo resta leggibile come in Hacker",
+     v1.poco.length <= h0.poco.length && v1.scena, JSON.stringify({ hacker: h0.poco, valentino: v1.poco }));
+  ok("il 15 febbraio se ne va", (await festaA("2027-02-15", null)) === "hacker");
+  ok("Pasqua 2027 arriva la domenica delle Palme, il 21 marzo", (await festaA("2027-03-21", null)) === "pasqua");
+  const p1 = await misuraStile();
+  ok("e a Pasqua il testo resta leggibile come in Hacker",
+     p1.poco.length <= h0.poco.length && p1.scena, JSON.stringify({ hacker: h0.poco, pasqua: p1.poco }));
+  await sty.screenshot({ path: path.resolve(__dirname, "93-stile-pasqua.png") });
+  ok("e resta fino a Pasquetta compresa", (await festaA("2027-03-29", null)) === "pasqua"
+     && (await festaA("2027-03-30", null)) === "hacker");
+  ok("chi ha spento le feste tiene il suo stile anche a Natale",
+     (await festaA("2026-12-26", { stile: "camino", feste: false })) === "camino");
+  // Dal pannello: l'interruttore Feste automatiche salva la scelta per l'utente.
+  await festaA("2026-12-26", { stile: "hacker", feste: true });
+  await sty.evaluate(() => { window.__WS__ = []; document.querySelector("[data-style-open]").click(); });
+  await sty.waitForTimeout(250);
+  const ora = await sty.evaluate(() => (document.querySelector(".sty-ora") || {}).textContent || "");
+  ok("il pannello dice che adesso e' Natale e fino a quando", /Natale/.test(ora) && /6 gennaio/.test(ora), ora);
+  await sty.evaluate(() => { const c = document.querySelector("[data-style-feste]"); c.checked = false; c.dispatchEvent(new Event("change")); });
+  await sty.waitForTimeout(300);
+  const spento = await sty.evaluate(() => ({ stile: window.__EL__.getAttribute("data-cy-style"),
+    ws: window.__WS__.filter((m) => m.type === "frontend/set_user_data").map((m) => m.value) }));
+  ok("spegnendo Feste automatiche si torna subito allo stile di tutti i giorni, e si salva",
+     spento.stile === "hacker" && spento.ws.length === 1 && spento.ws[0].feste === false && spento.ws[0].stile === "hacker",
+     JSON.stringify(spento));
   await sty.close();
 
   const styTel = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });

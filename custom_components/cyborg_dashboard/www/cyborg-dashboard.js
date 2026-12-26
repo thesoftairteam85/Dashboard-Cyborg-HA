@@ -2822,6 +2822,11 @@ function materialLayers(key) {
  * scritta dentro quel foglio ripartirebbe da capo ogni due secondi.
  * ======================================================================== */
 
+const CY_FONT_BASE = "/cyborg_dashboard/static/fonts/";
+const CY_F_ROUNDED = '"Cy Rounded",ui-rounded,"SF Pro Rounded","Segoe UI",system-ui,sans-serif';
+const CY_F_SERIF = '"Cy Serif","Iowan Old Style","Palatino Linotype",Georgia,serif';
+const CY_F_NATALE = '"Cy Natale","Cy Serif",Georgia,serif';
+const CY_F_SCRIPT = '"Cy Script","Cy Serif",Georgia,serif';
 const CY_STYLE_DEFAULT = "hacker";
 const CY_STYLE_KEY = "cyborg_style";
 
@@ -2830,10 +2835,12 @@ const CY_STYLES = {
     label: "Hacker",
     desc: "Neon su nero, etichette da terminale, bagliori. Lo stile di sempre.",
     swatches: ["#00e5ff", "#0b1119", "#06d6a0"],
+    font: "ui-monospace,SFMono-Regular,Menlo,monospace",
   },
   camino: {
     label: "Camino",
-    desc: "Caldo e morbido: caramello su legno scuro, angoli tondi, ombre morbide, nessun bagliore.",
+    desc: "Caldo e morbido: carattere tondo, caramello su legno scuro, card a cuscino senza bordi, pulsanti a pillola, nessun bagliore.",
+    font: CY_F_ROUNDED,
     swatches: ["#e0955a", "#2a2019", "#f3e6d8"],
     accent: "#e0955a",
     tint: "#d9935f",
@@ -2841,7 +2848,10 @@ const CY_STYLES = {
   },
   natale: {
     label: "Natale",
-    desc: "Verde abete, oro e rosso mirtillo, con una neve leggera che cade dietro le card.",
+    desc: "Lucine sopra la testata, cartolina con albero, regali, pupazzo di neve e la slitta di Babbo Natale che passa; neve che cade, card innevate.",
+    font: CY_F_NATALE,
+    scene: "natale",
+    festa: true,
     swatches: ["#d8b25a", "#15291e", "#d0434f"],
     accent: "#d8b25a",
     palette: ["#d8b25a", "#d0434f", "#3fa36a", "#8fc3d6"],
@@ -2849,7 +2859,82 @@ const CY_STYLES = {
     home: "#efe6d6",
     snow: true,
   },
+  sanvalentino: {
+    label: "San Valentino",
+    desc: "Rosa e vino, titoli in corsivo, cuori che salgono, ghirlanda di cuori e una sera in citta' con i palloncini a cuore.",
+    font: CY_F_SCRIPT,
+    scene: "valentino",
+    festa: true,
+    swatches: ["#ff5c8a", "#2a1220", "#ffd6e0"],
+    accent: "#ff6f96",
+    tint: "#ff5c8a",
+    cmax: 0.13,
+    home: "#ffd6e0",
+    snow: true,
+  },
+  pasqua: {
+    label: "Pasqua",
+    desc: "Primavera: colori pastello, bandierine, petali che cadono, un prato con uova decorate, il coniglietto, il pulcino e le farfalle.",
+    font: CY_F_ROUNDED,
+    scene: "pasqua",
+    festa: true,
+    swatches: ["#c9a7ff", "#14261f", "#ffe08a"],
+    accent: "#c9a7ff",
+    palette: ["#c9a7ff", "#8de3c0", "#ffb3c7", "#ffe08a", "#9fd3ff"],
+    neutral: "#f4efe6",
+    home: "#fff6e0",
+    snow: true,
+  },
 };
+
+/**
+ * Le feste, e quando arrivano da sole.
+ *
+ * "Tutte devono essere impostate di default in base al periodo, con una
+ * settimana di anticipo, e sparire il giorno dopo." La finestra e' quindi
+ * [festa - 7 giorni, ultimo giorno della festa]: il giorno dopo si torna allo
+ * stile di tutti i giorni. Natale finisce con l'Epifania ("deve rimanere fino
+ * al 7 gennaio, da li' si rimette Hacker": il 7 e' gia' Hacker). Pasqua
+ * finisce con Pasquetta, e la sua data si calcola ogni anno (`easterSunday`,
+ * la stessa funzione che serve alle fasce della bolletta).
+ *
+ * Vale per chi segue le feste - di serie tutti - e chi sceglie diversamente
+ * (Feste automatiche spento, nel pannello STILE) non le vede.
+ */
+const CY_FESTE = [
+  { id: "natale", quando: "dal 18 dicembre all'Epifania",
+    finestra: (anno) => [new Date(anno, 11, 18), new Date(anno + 1, 0, 6)] },
+  { id: "sanvalentino", quando: "dal 7 al 14 febbraio",
+    finestra: (anno) => [new Date(anno, 1, 7), new Date(anno, 1, 14)] },
+  { id: "pasqua", quando: "dalla domenica delle Palme a Pasquetta",
+    finestra: (anno) => {
+      const e = easterSunday(anno);
+      return [new Date(e.getFullYear(), e.getMonth(), e.getDate() - 7),
+        new Date(e.getFullYear(), e.getMonth(), e.getDate() + 1)];
+    } },
+];
+
+/** La festa in corso in questa data, con il suo ultimo giorno; o null. */
+function cyFestaDi(data) {
+  const d = new Date(data.getFullYear(), data.getMonth(), data.getDate());
+  for (const f of CY_FESTE) {
+    // Natale scavalca l'anno: si guarda anche la finestra iniziata l'anno prima.
+    for (const anno of [d.getFullYear() - 1, d.getFullYear()]) {
+      const [da, a] = f.finestra(anno);
+      if (d >= da && d <= a) return { id: f.id, da, a };
+    }
+  }
+  return null;
+}
+
+/** La preferenza salvata per l'utente, letta in modo tollerante. */
+function cyNormPref(v) {
+  if (v && typeof v === "object") {
+    return { stile: cyStyleId(v.stile), feste: v.feste !== false };
+  }
+  if (cyStyleId(v)) return { stile: v, feste: true };
+  return null;
+}
 
 function cyStyleId(id) {
   return typeof id === "string" && Object.prototype.hasOwnProperty.call(CY_STYLES, id) ? id : null;
@@ -2929,67 +3014,352 @@ function cyStyleAccent(color, styleId) {
   // Morbido vuol dire niente neon: tetto alla saturazione, e una luminosita'
   // che si legge su un fondo scuro senza abbagliare.
   const c = Math.hypot(a, b);
-  const cmax = 0.115;
+  const cmax = st.cmax || 0.115;
   if (c > cmax) { a = a * cmax / c; b = b * cmax / c; }
   L = Math.min(0.84, Math.max(0.64, L));
   return cyRgbHex(cyFromOklab([L, a, b]));
 }
 
+/**
+ * I caratteri degli stili, inclusi nel pacchetto (www/fonts, licenze accanto).
+ *
+ * Senza un carattere proprio uno stile cambia solo colore: "ui-rounded" esiste
+ * sugli Apple e basta, e su Windows o Android il Camino ricadeva sullo stesso
+ * carattere di Hacker. E' esattamente quello che si e' visto.
+ *
+ * Le @font-face stanno nel DOCUMENTO, non nella radice del pannello: Chrome
+ * ignora le @font-face dentro uno shadow root, e dentro Home Assistant il
+ * pannello vive proprio li'. Le regole che USANO i caratteri invece stanno con
+ * gli stili, e li trovano perche' le famiglie dichiarate nel documento valgono
+ * anche dentro gli shadow root.
+ */
+// (CY_FONT_BASE e le famiglie sono dichiarate in cima al blocco STILI.)
+
+function cyFontSheetText() {
+  return `
+@font-face{font-family:"Cy Rounded";src:url("${CY_FONT_BASE}cy-nunito.woff2") format("woff2");font-weight:200 1000;font-style:normal;font-display:swap}
+@font-face{font-family:"Cy Serif";src:url("${CY_FONT_BASE}cy-lora.woff2") format("woff2");font-weight:400 700;font-style:normal;font-display:swap}
+@font-face{font-family:"Cy Natale";src:url("${CY_FONT_BASE}cy-natale.woff2") format("woff2");font-weight:700;font-style:normal;font-display:swap}
+@font-face{font-family:"Cy Script";src:url("${CY_FONT_BASE}cy-script.woff2") format("woff2");font-weight:400 700;font-style:normal;font-display:swap}
+`;
+}
+
+/** Un'immagine SVG scritta qui, per lo sfondo: niente file, niente rete. */
+function cySvgUrl(svg) {
+  return `url("data:image/svg+xml,${encodeURIComponent(svg.replace(/\s+/g, " ").trim())}")`;
+}
+
 /** Il CSS di tutti gli stili, scritto una volta e scelto dall'attributo. */
 function cyStyleSheetText() {
-  const rounded = 'ui-rounded,"SF Pro Rounded","Nunito","Segoe UI Variable","Segoe UI",system-ui,sans-serif';
+  const C = '[data-cy-style="camino"]';
+  const N = '[data-cy-style="natale"]';
+  const V = '[data-cy-style="sanvalentino"]';
+  const P = '[data-cy-style="pasqua"]';
+  const tileV = cySvgUrl(`<svg xmlns="http://www.w3.org/2000/svg" width="320" height="320" viewBox="0 0 320 320">
+    <path d="${cyCuore(40, 60, 7)}" fill="#ff8fab" opacity=".8"/><path d="${cyCuore(190, 30, 5)}" fill="#ffd6e0" opacity=".7"/>
+    <path d="${cyCuore(260, 170, 8)}" fill="#ff4d6d" opacity=".7"/><path d="${cyCuore(110, 220, 5.5)}" fill="#ffb3c6" opacity=".75"/>
+    <path d="${cyCuore(220, 285, 6)}" fill="#ff8fab" opacity=".65"/><path d="${cyCuore(30, 300, 4.5)}" fill="#ffd6e0" opacity=".6"/></svg>`);
+  const tileVlontano = cySvgUrl(`<svg xmlns="http://www.w3.org/2000/svg" width="460" height="460" viewBox="0 0 460 460">
+    <path d="${cyCuore(60, 100, 3.5)}" fill="#ffb3c6" opacity=".6"/><path d="${cyCuore(300, 60, 3)}" fill="#ff8fab" opacity=".5"/>
+    <path d="${cyCuore(400, 300, 3.5)}" fill="#ffd6e0" opacity=".55"/><path d="${cyCuore(180, 380, 3)}" fill="#ff8fab" opacity=".5"/>
+    <path d="${cyCuore(250, 220, 2.6)}" fill="#ffd6e0" opacity=".5"/></svg>`);
+  const petalo = (x, y, r, c, o) => `<ellipse cx="${x}" cy="${y}" rx="4.2" ry="7" fill="${c}" opacity="${o}" transform="rotate(${r} ${x} ${y})"/>`;
+  const tileP = cySvgUrl(`<svg xmlns="http://www.w3.org/2000/svg" width="320" height="320" viewBox="0 0 320 320">
+    ${petalo(40, 50, 30, "#ff9fbf", .9)}${petalo(200, 30, -40, "#fff4f8", .85)}${petalo(270, 170, 70, "#ffb6cf", .9)}
+    ${petalo(110, 210, -20, "#fff4f8", .8)}${petalo(230, 280, 50, "#ff9fbf", .85)}${petalo(30, 290, -60, "#ffd0e0", .8)}</svg>`);
+  const tilePlontano = cySvgUrl(`<svg xmlns="http://www.w3.org/2000/svg" width="460" height="460" viewBox="0 0 460 460">
+    ${petalo(60, 100, 20, "#ffe0ea", .55)}${petalo(300, 60, -30, "#fff", .5)}${petalo(400, 300, 60, "#ffb3c7", .5)}
+    ${petalo(180, 380, -50, "#fff", .45)}</svg>`);
+  const bandierine = cySvgUrl(`<svg xmlns="http://www.w3.org/2000/svg" width="120" height="34" viewBox="0 0 120 34">
+    <path d="M0 3Q60 15 120 3" fill="none" stroke="#e8dfcf" stroke-width="1.6"/>
+    <path d="M8 4.6L26 7.6L15 28Z" fill="#c9a7ff"/><path d="M38 8.4L56 9.8L46 31Z" fill="#8de3c0"/>
+    <path d="M66 9.8L84 8.4L74 31Z" fill="#ffb3c7"/><path d="M95 7.4L112 4.6L104 28Z" fill="#ffe08a"/></svg>`);
+  const fioriCard = cySvgUrl(`<svg xmlns="http://www.w3.org/2000/svg" width="120" height="10" viewBox="0 0 120 10">
+    <circle cx="10" cy="5" r="3" fill="#c9a7ff"/><circle cx="40" cy="5" r="3" fill="#8de3c0"/><circle cx="70" cy="5" r="3" fill="#ffb3c7"/><circle cx="100" cy="5" r="3" fill="#ffe08a"/></svg>`);
+  const scenaBase = (S, sfondo, bordo, font, colore, ombra) => `
+${S} .cy-scena{position:relative;height:200px;margin:0 0 24px;border-radius:22px;overflow:hidden;pointer-events:none;
+  border:1px solid ${bordo};background:${sfondo};box-shadow:inset 0 0 0 1px rgba(255,255,255,.04),0 16px 36px rgba(0,0,0,.35)}
+${S} .cy-scena svg{position:absolute;inset:0;width:100%;height:100%}
+${S} .cy-auguri{position:absolute;left:26px;top:14px;font-family:${font};font-size:44px;font-weight:700;
+  color:${colore};text-shadow:${ombra};white-space:nowrap}
+@media(max-width:640px){${S} .cy-scena{height:122px;border-radius:18px}
+  ${S} .cy-auguri{left:29%;right:auto;top:8px;font-size:25px}}`;
+  // Fiocchi veri, a sei punte, per lo strato vicino della neve.
+  const fiocco = (x, y, r, o) => {
+    const bracci = [0, 60, 120].map((a) => {
+      const rad = (a * Math.PI) / 180;
+      const dx = (Math.cos(rad) * r).toFixed(2), dy = (Math.sin(rad) * r).toFixed(2);
+      return `<line x1="${(x - dx).toFixed(2)}" y1="${(y - dy).toFixed(2)}" x2="${(x + +dx).toFixed(2)}" y2="${(y + +dy).toFixed(2)}"/>`;
+    }).join("");
+    return `<g opacity="${o}">${bracci}<circle cx="${x}" cy="${y}" r="${(r * 0.28).toFixed(2)}" fill="#fff" stroke="none"/></g>`;
+  };
+  const neveVicina = cySvgUrl(`<svg xmlns="http://www.w3.org/2000/svg" width="310" height="310" viewBox="0 0 310 310"
+    fill="none" stroke="#fff" stroke-width="1.3" stroke-linecap="round">
+    ${fiocco(30, 40, 6, 0.9)}${fiocco(120, 150, 4.5, 0.75)}${fiocco(200, 60, 7, 0.85)}${fiocco(260, 220, 5, 0.7)}
+    ${fiocco(70, 250, 6.5, 0.8)}${fiocco(170, 285, 4, 0.65)}</svg>`);
   const flake = (x, y, r, a) => `radial-gradient(${r}px ${r}px at ${x}px ${y}px,rgba(255,255,255,${a}),transparent 70%)`;
-  const near = [flake(18, 40, 2.6, .9), flake(95, 160, 2, .75), flake(170, 70, 3, .85), flake(240, 230, 2.2, .7),
-    flake(60, 260, 2.8, .8), flake(280, 120, 2, .65), flake(140, 290, 2.4, .7)].join(",");
-  const far = [flake(40, 90, 1.6, .7), flake(150, 30, 1.3, .55), flake(260, 200, 1.8, .6), flake(390, 120, 1.4, .5),
+  const lontana = [flake(40, 90, 1.6, .7), flake(150, 30, 1.3, .55), flake(260, 200, 1.8, .6), flake(390, 120, 1.4, .5),
     flake(90, 380, 1.6, .6), flake(330, 430, 1.2, .5), flake(220, 330, 1.5, .55), flake(420, 300, 1.3, .45)].join(",");
+  // La neve sopra le card: un bordo morbido e irregolare, che si ripete.
+  const cappello = cySvgUrl(`<svg xmlns="http://www.w3.org/2000/svg" width="140" height="18" viewBox="0 0 140 18">
+    <path d="M0 0H140V7C132 13 124 6 114 10C104 15 96 6 86 9C76 13 68 5 57 9C47 14 38 6 28 9C18 12 9 7 0 11Z" fill="#f3f7fa"/>
+    <path d="M0 9C9 6 18 11 28 8C38 5 47 13 57 8C68 4 76 12 86 8C96 5 104 14 114 9C124 5 132 12 140 6V7C132 13 124 6 114 10C104 15 96 6 86 9C76 13 68 5 57 9C47 14 38 6 28 9C18 12 9 7 0 11Z" fill="#c9d8e3"/></svg>`);
+  const agrifoglio = cySvgUrl(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 44 30">
+    <path d="M22 17C17 15 14 9 6 8C8 10 6 12 9 13C7 15 9 17 11 16C10 19 13 20 15 18C16 21 19 20 22 17Z" fill="#2f8f55"/>
+    <path d="M22 17C27 15 30 9 38 8C36 10 38 12 35 13C37 15 35 17 33 16C34 19 31 20 29 18C28 21 25 20 22 17Z" fill="#247a47"/>
+    <path d="M22 17C18 14 13 12 7 9M22 17C26 14 31 12 37 9" stroke="#173f29" stroke-width=".8" fill="none"/>
+    <circle cx="19" cy="17.5" r="3.4" fill="#d62839"/><circle cx="25" cy="17.5" r="3.4" fill="#e63946"/>
+    <circle cx="22" cy="13.5" r="3.4" fill="#c1121f"/>
+    <circle cx="18" cy="16.4" r=".9" fill="#ffd0d0"/><circle cx="21" cy="12.4" r=".9" fill="#ffd0d0"/></svg>`);
   return `
-[data-cy-style="camino"]{display:block;min-height:100vh;
+${C}{display:block;min-height:100vh;
   --primary-background-color:#1b1410;--secondary-background-color:#231a14;
   --card-background-color:#2a2019;--primary-text-color:#f3e6d8;
   --secondary-text-color:#c4ad97;--divider-color:rgba(243,230,216,.11);
-  --cy-mono:${rounded};--cy-glow:0;--cy-modal:#231a14;
-  font-family:${rounded};color:var(--primary-text-color);
-  background:radial-gradient(1100px 520px at 12% -8%,rgba(224,149,90,.14),transparent 70%),
-    radial-gradient(900px 520px at 100% 0%,rgba(190,110,70,.09),transparent 70%),#1b1410}
-[data-cy-style="camino"] .item{border-radius:22px;border-color:rgba(243,230,216,.08);
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.04),0 14px 34px rgba(0,0,0,.30)}
-[data-cy-style="camino"] .dash-section{border-radius:26px}
-[data-cy-style="camino"] button,[data-cy-style="camino"] button.mini{border-radius:999px}
-[data-cy-style="camino"] .editor,[data-cy-style="camino"] .upd-box{border-radius:26px;
-  box-shadow:0 24px 60px rgba(0,0,0,.45)}
-[data-cy-style="camino"] .top{border-bottom-color:rgba(243,230,216,.09)}
-[data-cy-style="camino"] h1{font-weight:700;letter-spacing:-.01em}
-[data-cy-style="camino"] .brand-icon{filter:none}
-[data-cy-style="natale"]{display:block;min-height:100vh;position:relative;isolation:isolate;
+  --cy-mono:${CY_F_ROUNDED};--cy-glow:0;--cy-modal:#231a14;
+  font-family:${CY_F_ROUNDED};color:var(--primary-text-color);
+  background:radial-gradient(1100px 520px at 12% -8%,rgba(224,149,90,.16),transparent 70%),
+    radial-gradient(900px 520px at 100% 0%,rgba(190,110,70,.10),transparent 70%),#1b1410}
+${C} .shell,${C} button,${C} input,${C} select,${C} textarea{font-family:${CY_F_ROUNDED}}
+${C} .top{border-bottom:0;margin-bottom:14px;padding-bottom:4px}
+${C} h1{font-size:clamp(30px,3.8vw,44px);font-weight:850;letter-spacing:-.025em}
+${C} .brand-icon{--mdc-icon-size:24px;padding:13px;border-radius:50%;filter:none;
+  background:color-mix(in srgb,var(--accent) 22%,transparent)}
+${C} .sub{letter-spacing:.01em;font-size:13px}
+${C} .sub-txt{text-transform:lowercase;opacity:.62}
+${C} .page-tabs{display:inline-flex;gap:4px;padding:5px;border-radius:999px;background:rgba(243,230,216,.06)}
+${C} .page-tab{border:0;border-radius:999px;opacity:.72;padding:9px 18px;font-size:13.5px;text-transform:none}
+${C} .page-tab.active{background:var(--accent);color:#2a170b;opacity:1}
+${C} .sec-head{gap:12px;margin:10px 0 16px}
+${C} .sec-icon{--mdc-icon-size:18px;padding:9px;border-radius:50%;filter:none;
+  background:color-mix(in srgb,var(--accent) 20%,transparent)}
+${C} .sec-head h3{font-size:22px;font-weight:850;letter-spacing:-.015em;text-transform:none;color:var(--primary-text-color)}
+${C} .sec-count{font-size:12px;font-weight:800;letter-spacing:0;background:rgba(243,230,216,.08);color:var(--secondary-text-color)}
+${C} .sec-rule{visibility:hidden}
+${C} .item{border-radius:28px;padding:18px 20px;border-color:transparent;
+  background:linear-gradient(160deg,color-mix(in srgb,var(--accent) 10%,#31261e),#2a2019 62%);
+  box-shadow:inset 0 1px 0 rgba(255,236,214,.07),0 18px 38px rgba(8,3,0,.34)}
+${C} .item::before{display:none}
+${C} .item[data-tap]:hover{transform:translateY(-3px)}
+${C} .head{align-items:center;gap:12px}
+${C} .card-icon{--mdc-icon-size:20px;padding:9px;margin-top:0;border-radius:50%;
+  background:color-mix(in srgb,var(--accent) 18%,transparent)}
+${C} .head-text strong{font-size:15.5px;font-weight:800}
+${C} .head-text small{font-size:12.5px;letter-spacing:0;text-transform:lowercase;opacity:.6}
+${C} .head-text small::first-letter{text-transform:uppercase}
+${C} .value{font-size:36px;font-weight:850;letter-spacing:-.03em}
+${C} .control-state,${C} .status-badge span,${C} .status{letter-spacing:.01em;text-transform:lowercase}
+${C} .switch{width:54px;height:31px;border-radius:16px}
+${C} .switch .knob{top:3.5px;left:4px;width:24px;height:24px}
+${C} .switch.on .knob{left:26px}
+${C} .status{border-radius:999px}
+${C} button,${C} button.mini{border-radius:999px;letter-spacing:.01em;font-weight:800}
+/* Minuscolo SOLO sui comandi (modifica, salva, stile...). Un pulsante che
+   porta il nome di una cosa - "Porta ingresso" - resta com'e' scritto: i nomi
+   propri in minuscolo sembrano un errore, non uno stile. */
+${C} .tools button,${C} .editor button,${C} .upd-box button{text-transform:lowercase}
+${C} .dash-section{border-radius:26px}
+${C} .editor,${C} .upd-box{border-radius:28px;border-color:transparent;box-shadow:0 24px 60px rgba(0,0,0,.45)}
+${C} .editor label,${C} .editor .section>strong{letter-spacing:.02em;text-transform:lowercase}
+
+${N}{display:block;min-height:100vh;position:relative;isolation:isolate;
   --primary-background-color:#0e1d15;--secondary-background-color:#122319;
-  --card-background-color:#15291e;--primary-text-color:#f5efe4;
-  --secondary-text-color:#b9c7b7;--divider-color:rgba(245,239,228,.11);
-  --cy-glow:.5;--cy-modal:#10221a;color:var(--primary-text-color);
-  background:radial-gradient(1000px 520px at 88% -10%,rgba(216,178,90,.15),transparent 70%),
-    radial-gradient(820px 480px at 0% 0%,rgba(208,67,79,.11),transparent 70%),#0e1d15}
-[data-cy-style="natale"]>.shell{position:relative;z-index:1}
-[data-cy-style="natale"] h1,[data-cy-style="natale"] .sec-head h3{
-  font-family:ui-serif,"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;letter-spacing:0}
-[data-cy-style="natale"] h1{font-weight:600}
-[data-cy-style="natale"] .item{box-shadow:0 12px 30px rgba(0,0,0,.28)}
-[data-cy-style="natale"] .top{border-bottom:1px solid transparent;border-image:repeating-linear-gradient(90deg,
-  #d8b25a 0 14px,transparent 14px 22px,#d0434f 22px 36px,transparent 36px 44px) 1}
-[data-cy-style="natale"][data-cy-snow]::before,[data-cy-style="natale"][data-cy-snow]::after{
+  --card-background-color:#15291e;--primary-text-color:#f6f0e4;
+  --secondary-text-color:#bfccbc;--divider-color:rgba(245,239,228,.12);
+  --cy-mono:${CY_F_SERIF};--cy-glow:.45;--cy-modal:#10221a;
+  font-family:${CY_F_SERIF};color:var(--primary-text-color);
+  background:radial-gradient(1000px 560px at 88% -10%,rgba(233,196,106,.14),transparent 70%),
+    radial-gradient(820px 480px at 0% 0%,rgba(208,67,79,.12),transparent 70%),
+    linear-gradient(180deg,#0c1a24 0,#0e1d15 520px)}
+${N}>.shell{position:relative;z-index:1}
+${N} .shell,${N} button,${N} input,${N} select,${N} textarea{font-family:${CY_F_SERIF}}
+${N} .top{border-bottom:0;padding-bottom:6px;margin-bottom:14px}
+${N} .brand{position:relative}
+${N} .brand-icon{color:#e9c46a;filter:drop-shadow(0 0 10px rgba(233,196,106,.45))}
+${N} h1{font-family:${CY_F_NATALE};font-size:clamp(34px,4.6vw,54px);font-weight:700;color:#f0cf7a;
+  letter-spacing:.01em;text-shadow:0 2px 0 rgba(0,0,0,.35),0 0 18px rgba(233,196,106,.25)}
+${N} .sub{letter-spacing:.12em}
+${N} .page-tab{border-color:rgba(233,196,106,.28);border-radius:12px}
+${N} .page-tab.active{background:linear-gradient(180deg,#c33a46,#8f1f2b);color:#fff4e0;border-color:#e9c46a;opacity:1}
+${N} .sec-head h3{font-family:${CY_F_NATALE};font-size:26px;font-weight:700;letter-spacing:.02em;text-transform:none}
+${N} .sec-head h3::after{content:"";display:inline-block;width:34px;height:23px;margin-left:8px;vertical-align:-3px;
+  background:${agrifoglio} center/contain no-repeat}
+${N} .sec-count{font-weight:700}
+${N} .sec-rule{height:12px;opacity:.95;background:
+  radial-gradient(circle,#ff6b6b 2.6px,transparent 3.4px) 6px 50%/42px 12px repeat-x,
+  radial-gradient(circle,#ffd166 2.6px,transparent 3.4px) 20px 50%/42px 12px repeat-x,
+  radial-gradient(circle,#6fdc9a 2.6px,transparent 3.4px) 34px 50%/42px 12px repeat-x,
+  linear-gradient(#35523f,#35523f) 0 50%/100% 1px no-repeat}
+${N} .item{border-radius:18px;padding-top:22px;border-color:rgba(233,196,106,.30);
+  background:${cappello} top left/140px 18px repeat-x,
+    linear-gradient(165deg,color-mix(in srgb,var(--accent) 9%,#183022),#132619 70%);
+  box-shadow:0 14px 32px rgba(0,0,0,.30)}
+${N} .item::before{width:5px;opacity:1;background:repeating-linear-gradient(-45deg,#d0434f 0 6px,#f6f0e4 6px 12px)}
+${N} .head-text strong{font-size:14.5px;font-weight:700}
+${N} .head-text small{letter-spacing:.14em}
+${N} .value{font-weight:700;letter-spacing:-.01em}
+${N} button,${N} button.mini{border-radius:12px;letter-spacing:.05em}
+${N} .editor,${N} .upd-box{border-color:rgba(233,196,106,.35)}
+
+/* La neve: due strati che scendono a velocita' diverse. Si muove solo
+   transform (lavoro della scheda grafica), e il salto di fine giro e'
+   invisibile perche' ogni strato scorre di esattamente una piastrella. */
+${N}[data-cy-snow]::before,${N}[data-cy-snow]::after{
   content:"";position:fixed;left:0;right:0;pointer-events:none;z-index:0;will-change:transform}
-[data-cy-style="natale"][data-cy-snow]::before{top:-310px;height:calc(100vh + 310px);
-  background-image:${near};background-size:310px 310px;opacity:.5;animation:cyNeve 12s linear infinite}
-[data-cy-style="natale"][data-cy-snow]::after{top:-470px;height:calc(100vh + 470px);
-  background-image:${far};background-size:470px 470px;opacity:.38;animation:cyNeveLontana 26s linear infinite}
+${N}[data-cy-snow]::before{top:-310px;height:calc(100vh + 310px);
+  background-image:${neveVicina};background-size:310px 310px;opacity:.8;animation:cyNeve 14s linear infinite}
+${N}[data-cy-snow]::after{top:-470px;height:calc(100vh + 470px);
+  background-image:${lontana};background-size:470px 470px;opacity:.4;animation:cyNeveLontana 28s linear infinite}
 @keyframes cyNeve{from{transform:translate3d(0,0,0)}to{transform:translate3d(0,310px,0)}}
 @keyframes cyNeveLontana{from{transform:translate3d(0,0,0)}to{transform:translate3d(0,470px,0)}}
+
+/* Le lucine sopra la testata. */
+${N} .cy-luci{position:relative;height:34px;margin:-22px -22px 16px;overflow:hidden;pointer-events:none;
+  background:${cySvgUrl(`<svg xmlns="http://www.w3.org/2000/svg" width="60" height="22" viewBox="0 0 60 22"><path d="M0 3Q30 19 60 3" fill="none" stroke="#2b3b30" stroke-width="2"/></svg>`)} 0 0/60px 22px repeat-x}
+${N} .cy-luci i{position:absolute;top:13px;width:10px;height:15px;margin-left:-5px;border-radius:50% 50% 46% 46%;
+  background:var(--c);box-shadow:0 0 12px 3px color-mix(in srgb,var(--c) 70%,transparent);animation:cyLuce 1.8s ease-in-out infinite}
+${N} .cy-luci i::before{content:"";position:absolute;left:2px;top:-4px;width:6px;height:5px;border-radius:2px;background:#56645a}
+@keyframes cyLuce{0%,100%{opacity:1;filter:brightness(1.15)}50%{opacity:.38;filter:brightness(.7);box-shadow:none}}
+
+/* Il cappello di Babbo Natale sull'icona della pagina. */
+${N} .cy-cappello{position:absolute;left:-9px;top:-19px;z-index:1;width:44px;height:36px;transform:rotate(-16deg);pointer-events:none;
+  filter:drop-shadow(0 2px 2px rgba(0,0,0,.35))}
+
+/* La cartolina: cielo, luna, albero, regali, pupazzo, casetta, e la slitta
+   che passa. */
+${N} .cy-scena{position:relative;height:200px;margin:0 0 24px;border-radius:22px;overflow:hidden;pointer-events:none;
+  border:1px solid rgba(233,196,106,.38);
+  background:linear-gradient(180deg,#081322 0,#11294a 62%,#1b3f64 100%);
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.04),0 16px 36px rgba(0,0,0,.35)}
+${N} .cy-scena svg{position:absolute;inset:0;width:100%;height:100%}
+${N} .cy-auguri{position:absolute;left:26px;top:14px;font-family:${CY_F_NATALE};font-size:44px;font-weight:700;
+  color:#f3d27a;text-shadow:0 2px 0 #5a1a1f,0 0 22px rgba(243,210,122,.35);white-space:nowrap}
+${N} .cy-tw{animation:cyTw 2.6s ease-in-out infinite}
+${N} .cy-luce-albero{animation:cyTw 1.6s ease-in-out infinite}
+${N} .cy-stella{animation:cyStella 3s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
+${N} .cy-slitta{animation:cySlitta 30s linear infinite}
+${N} .cy-trotto{animation:cyTrotto 1.2s ease-in-out infinite}
+${N} .cy-fumo{animation:cyFumo 4s ease-out infinite;transform-box:fill-box;transform-origin:center}
+@keyframes cyTw{0%,100%{opacity:1}50%{opacity:.25}}
+@keyframes cyStella{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(1.18);opacity:.82}}
+@keyframes cySlitta{0%{transform:translate(760px,30px)}35%{transform:translate(220px,10px)}55%{transform:translate(-330px,-64px)}100%{transform:translate(-330px,-64px)}}
+@keyframes cyTrotto{0%,100%{transform:translateY(0)}50%{transform:translateY(-3px)}}
+@keyframes cyFumo{0%{opacity:0;transform:translate(0,0) scale(.6)}20%{opacity:.55}100%{opacity:0;transform:translate(6px,-22px) scale(1.4)}}
+@media(max-width:640px){
+  ${N} .cy-scena{height:122px;border-radius:18px}
+  ${N} .cy-auguri{left:29%;right:auto;top:8px;font-size:25px}
+  ${N} .cy-luci{margin:-14px -14px 12px}
+}
+
+/* ============================ SAN VALENTINO ============================ */
+${V}{display:block;min-height:100vh;position:relative;isolation:isolate;
+  --primary-background-color:#1a0b13;--secondary-background-color:#22101a;
+  --card-background-color:#2a1220;--primary-text-color:#fbe9ef;
+  --secondary-text-color:#d8b4c2;--divider-color:rgba(251,233,239,.12);
+  --cy-mono:${CY_F_SERIF};--cy-glow:.4;--cy-modal:#241019;
+  font-family:${CY_F_SERIF};color:var(--primary-text-color);
+  background:radial-gradient(1000px 560px at 85% -10%,rgba(255,92,138,.18),transparent 70%),
+    radial-gradient(820px 480px at 0% 0%,rgba(201,24,74,.16),transparent 70%),linear-gradient(180deg,#1f0b18,#1a0b13 520px)}
+${V}>.shell{position:relative;z-index:1}
+${V} .shell,${V} button,${V} input,${V} select,${V} textarea{font-family:${CY_F_SERIF}}
+${V} .top{border-bottom:0;padding-bottom:6px;margin-bottom:14px}
+${V} .brand{position:relative}
+${V} h1{font-family:${CY_F_SCRIPT};font-size:clamp(36px,4.8vw,56px);font-weight:700;color:#ffd1dc;letter-spacing:0;
+  text-shadow:0 2px 0 rgba(0,0,0,.35),0 0 20px rgba(255,92,138,.35)}
+${V} .sec-head h3{font-family:${CY_F_SCRIPT};font-size:28px;font-weight:700;letter-spacing:0;text-transform:none}
+${V} .sec-rule{height:12px;opacity:.9;background:${cySvgUrl(`<svg xmlns="http://www.w3.org/2000/svg" width="30" height="12" viewBox="0 0 30 12"><path d="${cyCuore(15, 6, 4)}" fill="#ff8fab"/></svg>`)} 0 50%/30px 12px repeat-x}
+${V} .item{border-radius:22px;border-color:rgba(255,143,171,.28);
+  background:linear-gradient(160deg,color-mix(in srgb,var(--accent) 10%,#32172a),#2a1220 70%);box-shadow:0 14px 32px rgba(0,0,0,.3)}
+${V} .item::before{width:4px;opacity:1;background:linear-gradient(180deg,#ff8fab,#c9184a)}
+${V} .item::after{content:"";position:absolute;right:12px;top:10px;width:16px;height:16px;opacity:.55;pointer-events:none;
+  background:${cySvgUrl(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><path d="${cyCuore(10, 10, 7)}" fill="#ff8fab"/></svg>`)} center/contain no-repeat}
+${V} .head-text strong{font-size:14.5px;font-weight:700}
+${V} button,${V} button.mini{border-radius:999px;letter-spacing:.04em}
+${V} .page-tab.active{background:linear-gradient(180deg,#ff5c8a,#c9184a);color:#fff;border-color:#ffd1dc;opacity:1}
+${V} .editor,${V} .upd-box{border-color:rgba(255,143,171,.35)}
+${V} .cy-cuoricino{position:absolute;left:-8px;top:-10px;width:22px;height:22px;z-index:1;pointer-events:none;
+  filter:drop-shadow(0 2px 3px rgba(0,0,0,.4))}
+${V} .cy-luci{position:relative;height:30px;margin:-22px -22px 16px;overflow:hidden;pointer-events:none;
+  background:${cySvgUrl(`<svg xmlns="http://www.w3.org/2000/svg" width="60" height="22" viewBox="0 0 60 22"><path d="M0 3Q30 19 60 3" fill="none" stroke="#6b3047" stroke-width="1.6"/></svg>`)} 0 0/60px 22px repeat-x}
+${V} .cy-luci i{position:absolute;top:10px;width:16px;height:16px;margin-left:-8px;animation:cyBattito 2.4s ease-in-out infinite}
+${V} .cy-luci i svg{width:100%;height:100%;display:block;fill:var(--c);filter:drop-shadow(0 0 5px var(--c))}
+@keyframes cyBattito{0%,100%{transform:scale(1);opacity:1}15%{transform:scale(1.22)}30%{transform:scale(.95)}45%{transform:scale(1.12)}70%{opacity:.6}}
+${scenaBase(V, "linear-gradient(180deg,#2a0f2e 0,#6b1f45 60%,#b23a62 100%)", "rgba(255,143,171,.4)", CY_F_SCRIPT, "#ffd1dc",
+  "0 2px 0 #5a0f2a,0 0 22px rgba(255,209,220,.35)")}
+${V} .cy-sale{animation:cySale 16s linear infinite}
+@keyframes cySale{0%{transform:translate(0,30px);opacity:0}8%{opacity:1}85%{opacity:1}100%{transform:translate(18px,-210px);opacity:0}}
+${V}[data-cy-snow]::before,${V}[data-cy-snow]::after{content:"";position:fixed;left:0;right:0;pointer-events:none;z-index:0;will-change:transform}
+${V}[data-cy-snow]::before{top:0;height:calc(100vh + 320px);background-image:${tileV};background-size:320px 320px;opacity:.5;
+  animation:cyCuoriSu 16s linear infinite}
+${V}[data-cy-snow]::after{top:0;height:calc(100vh + 460px);background-image:${tileVlontano};background-size:460px 460px;opacity:.4;
+  animation:cyCuoriSuLontani 32s linear infinite}
+@keyframes cyCuoriSu{from{transform:translate3d(0,0,0)}to{transform:translate3d(0,-320px,0)}}
+@keyframes cyCuoriSuLontani{from{transform:translate3d(0,0,0)}to{transform:translate3d(0,-460px,0)}}
+
+/* ================================ PASQUA ================================ */
+${P}{display:block;min-height:100vh;position:relative;isolation:isolate;
+  --primary-background-color:#10211b;--secondary-background-color:#142a22;
+  --card-background-color:#183027;--primary-text-color:#f7f3ea;
+  --secondary-text-color:#c7d6cc;--divider-color:rgba(247,243,234,.12);
+  --cy-mono:${CY_F_ROUNDED};--cy-glow:0;--cy-modal:#142a22;
+  font-family:${CY_F_ROUNDED};color:var(--primary-text-color);
+  background:radial-gradient(1000px 560px at 88% -10%,rgba(255,224,138,.16),transparent 70%),
+    radial-gradient(820px 480px at 0% 0%,rgba(201,167,255,.15),transparent 70%),linear-gradient(180deg,#132a2a,#10211b 520px)}
+${P}>.shell{position:relative;z-index:1}
+${P} .shell,${P} button,${P} input,${P} select,${P} textarea{font-family:${CY_F_ROUNDED}}
+${P} .top{border-bottom:0;padding-bottom:6px;margin-bottom:14px}
+${P} .brand{position:relative}
+${P} h1{font-size:clamp(32px,4.2vw,48px);font-weight:900;letter-spacing:-.01em;color:#fff3c4;
+  text-shadow:0 3px 0 rgba(201,167,255,.45)}
+${P} .sub{letter-spacing:.04em}
+${P} .sec-head h3{font-size:22px;font-weight:900;letter-spacing:0;text-transform:none}
+${P} .sec-rule{height:10px;background:${fioriCard} 0 50%/120px 10px repeat-x;opacity:.9}
+${P} .item{border-radius:24px;border-color:rgba(201,167,255,.30);padding-top:20px;
+  background:${fioriCard} 10px 7px/120px 8px repeat-x,linear-gradient(160deg,color-mix(in srgb,var(--accent) 10%,#1d382d),#183027 70%);
+  box-shadow:0 14px 30px rgba(0,0,0,.28)}
+${P} .item::before{width:5px;opacity:1;background:linear-gradient(180deg,#c9a7ff 0 25%,#8de3c0 25% 50%,#ffb3c7 50% 75%,#ffe08a 75%)}
+${P} .head-text strong{font-size:15px;font-weight:800}
+${P} .value{font-weight:900}
+${P} button,${P} button.mini{border-radius:999px;font-weight:800;letter-spacing:.02em}
+${P} .page-tab.active{background:#c9a7ff;color:#241a33;border-color:#c9a7ff;opacity:1}
+${P} .editor,${P} .upd-box{border-color:rgba(201,167,255,.35)}
+${P} .cy-orecchie{position:absolute;left:-7px;top:-25px;width:40px;height:31px;z-index:1;pointer-events:none;
+  filter:drop-shadow(0 2px 2px rgba(0,0,0,.3))}
+${P} .cy-bandierine{height:34px;margin:-22px -22px 16px;pointer-events:none;background:${bandierine} 0 0/120px 34px repeat-x;
+  transform-origin:top center;animation:cyBrezza 5s ease-in-out infinite}
+@keyframes cyBrezza{0%,100%{transform:skewX(0)}50%{transform:skewX(-1.2deg)}}
+${scenaBase(P, "linear-gradient(180deg,#5aa9d6 0,#9fd3ff 55%,#ffe6c7 100%)", "rgba(201,167,255,.45)", CY_F_ROUNDED, "#ffffff",
+  "0 3px 0 #9b7bd6,0 0 18px rgba(255,255,255,.35)")}
+${P} .cy-auguri{font-weight:900}
+${P} .cy-raggi{animation:cyRaggi 60s linear infinite;transform-box:view-box;transform-origin:880px 104px}
+${P} .cy-volo{animation:cyVolo 24s linear infinite}
+${P} .cy-ali{animation:cyAli .5s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
+@keyframes cyRaggi{to{transform:rotate(360deg)}}
+@keyframes cyVolo{0%{transform:translate(-900px,60px)}25%{transform:translate(-500px,20px)}50%{transform:translate(-100px,70px)}75%{transform:translate(300px,30px)}100%{transform:translate(800px,60px)}}
+@keyframes cyAli{0%,100%{transform:scaleX(1)}50%{transform:scaleX(.25)}}
+${P}[data-cy-snow]::before,${P}[data-cy-snow]::after{content:"";position:fixed;left:0;right:0;pointer-events:none;z-index:0;will-change:transform}
+${P}[data-cy-snow]::before{top:-320px;height:calc(100vh + 320px);background-image:${tileP};background-size:320px 320px;opacity:.95;
+  animation:cyPetali 18s linear infinite}
+${P}[data-cy-snow]::after{top:-460px;height:calc(100vh + 460px);background-image:${tilePlontano};background-size:460px 460px;opacity:.75;
+  animation:cyPetaliLontani 34s linear infinite}
+@keyframes cyPetali{from{transform:translate3d(0,0,0)}to{transform:translate3d(0,320px,0)}}
+@keyframes cyPetaliLontani{from{transform:translate3d(0,0,0)}to{transform:translate3d(0,460px,0)}}
+
+/* Meno movimento chiesto dal sistema, o animazioni spente nella dashboard:
+   la scena resta, ferma; neve, cuori e petali spariscono (fermi sembrano
+   polvere sullo schermo). Vale per tutti gli stili delle feste. */
 @media (prefers-reduced-motion:reduce){
-  [data-cy-style="natale"][data-cy-snow]::before,[data-cy-style="natale"][data-cy-snow]::after{content:none}}
+  [data-cy-snow]::before,[data-cy-snow]::after{content:none!important}
+  [data-cy-style] .cy-scena *,[data-cy-style] .cy-luci i,[data-cy-style] .cy-bandierine{animation:none!important}
+}
+[data-cy-style]:not([data-cy-anim]) .cy-scena *,[data-cy-style]:not([data-cy-anim]) .cy-luci i,
+[data-cy-style]:not([data-cy-anim]) .cy-bandierine{animation:none!important}
 `;
 }
 
 /**
- * Installa il foglio degli stili nella radice che contiene il pannello.
+ * Installa il foglio degli stili nella radice che contiene il pannello, e i
+ * caratteri nel documento.
  *
  * Dentro Home Assistant il pannello vive nello shadow DOM di un elemento del
  * frontend: un foglio messo in <head> non lo raggiungerebbe. Si usa la radice
@@ -2999,30 +3369,324 @@ function cyStyleSheetText() {
  */
 const CY_STYLE_ROOTS = new WeakSet();
 let CY_STYLE_SHEET = null;
-function cyInstallStyleSheet(host) {
-  if (!host || typeof host.getRootNode !== "function") return false;
-  const root = host.getRootNode();
-  if (!root || CY_STYLE_ROOTS.has(root)) return true;
-  const text = cyStyleSheetText();
+let CY_FONT_SHEET = null;
+function cyAdopt(root, sheetText, which) {
   try {
     if (typeof CSSStyleSheet !== "undefined" && "adoptedStyleSheets" in root) {
-      if (!CY_STYLE_SHEET) { CY_STYLE_SHEET = new CSSStyleSheet(); CY_STYLE_SHEET.replaceSync(text); }
-      root.adoptedStyleSheets = [...root.adoptedStyleSheets, CY_STYLE_SHEET];
-      CY_STYLE_ROOTS.add(root);
+      let sheet = which === "font" ? CY_FONT_SHEET : CY_STYLE_SHEET;
+      if (!sheet) {
+        sheet = new CSSStyleSheet();
+        sheet.replaceSync(sheetText);
+        if (which === "font") CY_FONT_SHEET = sheet; else CY_STYLE_SHEET = sheet;
+      }
+      if (!root.adoptedStyleSheets.includes(sheet)) root.adoptedStyleSheets = [...root.adoptedStyleSheets, sheet];
       return true;
     }
   } catch (e) { /* si ripiega sotto */ }
   if (typeof document === "undefined") return false;
-  const el = document.createElement("style");
-  el.setAttribute("data-cy-styles", "");
-  el.textContent = text;
   const target = root.head || root;
-  if (target && typeof target.appendChild === "function") {
-    target.appendChild(el);
-    CY_STYLE_ROOTS.add(root);
-    return true;
+  if (!target || typeof target.appendChild !== "function") return false;
+  const el = document.createElement("style");
+  el.setAttribute(which === "font" ? "data-cy-fonts" : "data-cy-styles", "");
+  el.textContent = sheetText;
+  target.appendChild(el);
+  return true;
+}
+function cyInstallStyleSheet(host) {
+  if (!host || typeof host.getRootNode !== "function") return false;
+  const root = host.getRootNode();
+  if (!root || CY_STYLE_ROOTS.has(root)) return true;
+  if (typeof document !== "undefined" && !CY_STYLE_ROOTS.has(document)) {
+    // I caratteri vanno sempre nel documento (vedi cyFontSheetText).
+    cyAdopt(document, cyFontSheetText(), "font");
+    if (root !== document) CY_STYLE_ROOTS.add(document);
   }
-  return false;
+  const ok = cyAdopt(root, cyStyleSheetText(), "style");
+  if (ok) CY_STYLE_ROOTS.add(root);
+  return ok;
+}
+
+/** Un cuore, come tracciato SVG: punta in basso, centro in (cx, cy). */
+function cyCuore(cx, cy, s) {
+  const f = (v) => +v.toFixed(2);
+  return `M${f(cx)} ${f(cy + s * 0.9)}C${f(cx - s * 1.45)} ${f(cy + s * 0.05)} ${f(cx - s * 0.95)} ${f(cy - s * 1.15)} ${f(cx)} ${f(cy - s * 0.38)}`
+    + `C${f(cx + s * 0.95)} ${f(cy - s * 1.15)} ${f(cx + s * 1.45)} ${f(cy + s * 0.05)} ${f(cx)} ${f(cy + s * 0.9)}Z`;
+}
+
+/** Ghirlanda di cuori sopra la testata (San Valentino). */
+function cyCuoriHtml() {
+  const colori = ["#ff4d6d", "#ff8fab", "#ffd6e0", "#c9184a"];
+  const c = [];
+  for (let i = 0; i < 44; i += 1) {
+    c.push(`<i style="left:${i * 60 + 30}px;--c:${colori[i % colori.length]};animation-delay:${cyFase(2.4, i * 0.37)}"><svg viewBox="0 0 20 20"><path d="${cyCuore(10, 10, 7)}"/></svg></i>`);
+  }
+  return `<div class="cy-luci cy-cuori" aria-hidden="true">${c.join("")}</div>`;
+}
+
+/** Bandierine pastello sopra la testata (Pasqua). */
+function cyBandierineHtml() {
+  return `<div class="cy-bandierine" aria-hidden="true"></div>`;
+}
+
+function cyIconaDeco(kind) {
+  if (kind === "natale") return cyCappelloSvg();
+  if (kind === "valentino") {
+    return `<svg class="cy-cuoricino" viewBox="0 0 20 20" aria-hidden="true"><path d="${cyCuore(10, 10.5, 7.5)}" fill="#ff4d6d"/><path d="${cyCuore(7.2, 8.4, 2)}" fill="#fff" opacity=".55"/></svg>`;
+  }
+  if (kind === "pasqua") {
+    return `<svg class="cy-orecchie" viewBox="0 0 44 34" aria-hidden="true">
+      <path d="M12 33C6 22 5 6 11 2C17 6 18 22 16 33Z" fill="#f4efe6"/><path d="M12.4 30C9 22 8.5 10 11.2 6C14 10 14.5 22 14.2 30Z" fill="#ffb3c7"/>
+      <path d="M28 33C27 22 28 6 34 3C39 8 37 23 32 33Z" fill="#f4efe6"/><path d="M29.3 30C29 22 30 11 33.6 7.5C35.5 11 34.4 22 31.5 30Z" fill="#ffb3c7"/></svg>`;
+  }
+  return "";
+}
+
+function cyTestataDeco(kind) {
+  if (kind === "natale") return cyLuciHtml();
+  if (kind === "valentino") return cyCuoriHtml();
+  if (kind === "pasqua") return cyBandierineHtml();
+  return "";
+}
+
+function cyScenaHtml(kind, oggi) {
+  if (kind === "natale") return cyScenaNataleHtml(oggi);
+  if (kind === "valentino") return cyScenaValentinoHtml();
+  if (kind === "pasqua") return cyScenaPasquaHtml();
+  return "";
+}
+
+/** Le stelline che brillano, comuni alle scene notturne. */
+function cyStelline(punti, colore) {
+  return punti.map(([x, y, s], k) => `<path class="cy-tw" style="animation-delay:${cyFase(2.6, k * 0.77)}"
+    d="M${x} ${y - s}L${x + s * 0.28} ${y - s * 0.28}L${x + s} ${y}L${x + s * 0.28} ${y + s * 0.28}L${x} ${y + s}L${x - s * 0.28} ${y + s * 0.28}L${x - s} ${y}L${x - s * 0.28} ${y - s * 0.28}Z" fill="${colore}"/>`).join("");
+}
+
+/** San Valentino: sera in citta', albero di cuori, lampione, panchina, palloncini. */
+function cyScenaValentinoHtml() {
+  // Palazzi: posizioni fisse (niente Math.random: la scena deve essere la
+  // stessa a ogni ridisegno, se no le finestre "ballano").
+  const palazzi = [[-300, 92, 70], [-226, 70, 54], [-168, 104, 80], [-84, 80, 46], [-34, 60, 62], [32, 96, 50],
+    [86, 76, 74], [164, 108, 44], [680, 84, 58], [742, 64, 48], [794, 100, 70], [868, 74, 56], [928, 90, 64],
+    [996, 58, 50], [1050, 96, 72], [1126, 72, 60], [1190, 102, 52], [1246, 80, 60]];
+  let finestre = "";
+  palazzi.forEach(([x, top, w], k) => {
+    for (let fy = top + 10; fy < 140; fy += 14) {
+      for (let fx = x + 8; fx < x + w - 10; fx += 13) {
+        if (((fx * 7 + fy * 13 + k * 31) % 5) < 2) finestre += `<rect x="${fx}" y="${fy}" width="6" height="7" rx="1" fill="#ffcf8a" opacity=".8"/>`;
+      }
+    }
+  });
+  const sky = palazzi.map(([x, top, w]) => `<rect x="${x}" y="${top}" width="${w}" height="${172 - top}" fill="#1d0b1b"/>`).join("");
+  const foglie = [[340, 56, 11, "#ff4d6d"], [362, 44, 12, "#ff8fab"], [386, 58, 11, "#c9184a"], [326, 76, 10, "#ff8fab"],
+    [352, 70, 12, "#ff4d6d"], [378, 78, 10, "#ffb3c6"], [400, 72, 10, "#ff4d6d"], [366, 92, 9, "#c9184a"], [340, 94, 9, "#ffb3c6"],
+    [392, 96, 8, "#ff8fab"], [312, 96, 8, "#c9184a"]].map(([x, y, sz, c]) => `<path d="${cyCuore(x, y, sz)}" fill="${c}"/>`).join("");
+  const palloncino = (x, k, c) => `<g class="cy-sale" style="animation-delay:${cyFase(16, k * 5.3)}">
+      <path d="M${x} 150Q${x - 6} 168 ${x + 2} 186" stroke="#f3d6de" stroke-width="1" fill="none" opacity=".8"/>
+      <path d="${cyCuore(x, 138, 11)}" fill="${c}"/><path d="${cyCuore(x - 4, 134, 3)}" fill="#fff" opacity=".45"/></g>`;
+  return `<div class="cy-scena cy-scena-v" aria-hidden="true">
+    <svg viewBox="0 0 1600 172" preserveAspectRatio="xMidYMax slice"><g transform="translate(300 0)">
+      <defs><radialGradient id="cyLunaV"><stop offset="0" stop-color="#ffe3ea" stop-opacity=".5"/><stop offset="1" stop-color="#ffe3ea" stop-opacity="0"/></radialGradient>
+        <radialGradient id="cyLampione"><stop offset="0" stop-color="#ffd59a" stop-opacity=".55"/><stop offset="1" stop-color="#ffd59a" stop-opacity="0"/></radialGradient></defs>
+      ${cyStelline([[90, 26, 3.5], [200, 50, 3], [460, 22, 3.5], [560, 40, 3], [620, 16, 3], [1000, 30, 3], [1110, 18, 3.5], [-120, 34, 3], [-240, 20, 3.5], [1220, 44, 3]], "#ffe8ef")}
+      <circle cx="880" cy="40" r="44" fill="url(#cyLunaV)"/><circle cx="880" cy="40" r="19" fill="#ffe8ee"/>
+      ${sky}${finestre}
+      <path d="M-300 150C-100 142 100 154 300 148C500 142 700 154 900 148C1100 142 1200 152 1300 148V172H-300Z" fill="#12060f"/>
+      <path d="M362 150C360 130 356 112 362 92M362 120C352 110 344 104 336 100M362 108C374 98 384 92 394 90" stroke="#3a1a20" stroke-width="5" fill="none" stroke-linecap="round"/>
+      ${foglie}
+      <circle cx="560" cy="58" r="46" fill="url(#cyLampione)"/>
+      <path d="M560 150V64M560 64h10" stroke="#2a1622" stroke-width="3.5" fill="none"/>
+      <path d="M552 58h18l-3 9h-12Z" fill="#2a1622"/><circle cx="561" cy="66" r="4" fill="#ffe1a8"/>
+      <path d="M470 138h62M474 130h54M478 138v12M524 138v12M470 126h62" stroke="#2a1622" stroke-width="3" stroke-linecap="round"/>
+      <path d="${cyCuore(501, 112, 7)}" fill="#ff4d6d" opacity=".9"/>
+      ${palloncino(250, 0, "#ff4d6d")}${palloncino(640, 1, "#ff8fab")}${palloncino(1020, 2, "#c9184a")}
+      <g opacity=".85">${[[440, 140], [600, 146], [980, 142], [140, 144]].map(([x, y]) => `<ellipse cx="${x}" cy="${y}" rx="3" ry="1.6" fill="#ff8fab" transform="rotate(25 ${x} ${y})"/>`).join("")}</g>
+    </g></svg>
+    <div class="cy-auguri">Buon San Valentino</div>
+  </div>`;
+}
+
+/** Pasqua: prato all'alba, cesto di uova, coniglietto, pulcino, fiori, farfalle. */
+function cyScenaPasquaHtml() {
+  const uovo = (x, y, c1, c2, k) => {
+    const dec = k % 3 === 0
+      ? `<path d="M${x - 8} ${y}L${x - 4} ${y - 4}L${x} ${y}L${x + 4} ${y - 4}L${x + 8} ${y}" stroke="${c2}" stroke-width="2" fill="none"/>`
+      : k % 3 === 1
+        ? `<rect x="${x - 9}" y="${y - 2}" width="18" height="3.4" fill="${c2}"/><rect x="${x - 8}" y="${y + 4}" width="16" height="2" fill="#fff" opacity=".7"/>`
+        : `<circle cx="${x - 3}" cy="${y - 3}" r="1.8" fill="${c2}"/><circle cx="${x + 3}" cy="${y + 1}" r="1.8" fill="${c2}"/><circle cx="${x - 2}" cy="${y + 5}" r="1.6" fill="${c2}"/>`;
+    return `<g><ellipse cx="${x}" cy="${y}" rx="9" ry="12" fill="${c1}"/>${dec}<ellipse cx="${x - 3}" cy="${y - 5}" rx="2.4" ry="3.4" fill="#fff" opacity=".35"/></g>`;
+  };
+  const uova = [[322, 128, "#ffb3c7", "#c9a7ff"], [344, 122, "#c9a7ff", "#ffe08a"], [366, 126, "#8de3c0", "#ffb3c7"],
+    [388, 124, "#ffe08a", "#9fd3ff"], [404, 130, "#9fd3ff", "#ffb3c7"]].map(([x, y, a, b], k) => uovo(x, y, a, b, k)).join("");
+  const uovaPrato = [[180, 146, "#ffe08a", "#c9a7ff"], [700, 148, "#ffb3c7", "#8de3c0"], [1040, 146, "#c9a7ff", "#ffe08a"]]
+    .map(([x, y, a, b], k) => uovo(x, y, a, b, k + 1)).join("");
+  const tulipano = (x, c) => `<path d="M${x} 152V128" stroke="#3f8f4f" stroke-width="2.2"/><path d="M${x} 140q-8 -6 -10 -14q8 2 10 10" fill="#4caf5a"/>
+    <path d="M${x - 6} 122q0 -10 6 -12q6 2 6 12q-3 6 -6 6q-3 0 -6 -6Z" fill="${c}"/><path d="M${x} 110l-2 8 2 4 2 -4Z" fill="#fff" opacity=".3"/>`;
+  const margherita = (x, y) => `<g>${[0, 45, 90, 135, 180, 225, 270, 315].map((a) => `<ellipse cx="${x}" cy="${y - 4}" rx="1.8" ry="4" fill="#fff" transform="rotate(${a} ${x} ${y})"/>`).join("")}<circle cx="${x}" cy="${y}" r="2.4" fill="#ffd166"/></g>`;
+  const fiori = [tulipano(140, "#ffb3c7"), tulipano(156, "#c9a7ff"), tulipano(452, "#ffe08a"), tulipano(468, "#ffb3c7"),
+    tulipano(760, "#c9a7ff"), tulipano(776, "#ffe08a"), tulipano(1110, "#ffb3c7"), tulipano(1126, "#9fd3ff"), tulipano(-120, "#ffe08a")].join("")
+    + [[230, 150], [520, 152], [640, 150], [840, 152], [980, 150], [-40, 152], [1200, 150]].map(([x, y]) => margherita(x, y)).join("");
+  const farfalla = (k, c1, c2) => `<g transform="translate(560 0)"><g class="cy-volo" style="animation-delay:${cyFase(24, k * 11)}">
+      <g class="cy-ali" style="animation-delay:${cyFase(0.5, k * 0.2)}">
+        <path d="M0 30C-12 18 -16 26 -10 34C-14 40 -6 44 0 34Z" fill="${c1}"/><path d="M0 30C12 18 16 26 10 34C14 40 6 44 0 34Z" fill="${c2}"/></g>
+      <path d="M0 28V38" stroke="#3b2a3a" stroke-width="1.6" stroke-linecap="round"/></g></g>`;
+  return `<div class="cy-scena cy-scena-p" aria-hidden="true">
+    <svg viewBox="0 0 1600 172" preserveAspectRatio="xMidYMax slice"><g transform="translate(300 0)">
+      <defs><radialGradient id="cySole"><stop offset="0" stop-color="#fff2b8" stop-opacity=".8"/><stop offset="1" stop-color="#fff2b8" stop-opacity="0"/></radialGradient></defs>
+      <circle cx="880" cy="104" r="70" fill="url(#cySole)"/>
+      <g class="cy-raggi" style="animation-delay:${cyFase(60)}">${Array.from({ length: 12 }, (_, i) => `<path d="M880 104L${(880 + Math.cos(i * Math.PI / 6) * 64).toFixed(1)} ${(104 + Math.sin(i * Math.PI / 6) * 64).toFixed(1)}" stroke="#fff2b8" stroke-width="3" opacity=".35" stroke-linecap="round"/>`).join("")}</g>
+      <circle cx="880" cy="104" r="26" fill="#ffe08a"/>
+      ${[[262, 26], [600, 20], [1060, 28], [-160, 30]].map(([x, y]) => `<g opacity=".9"><ellipse cx="${x}" cy="${y}" rx="26" ry="9" fill="#fff"/><ellipse cx="${x + 16}" cy="${y - 5}" rx="15" ry="8" fill="#fff"/><ellipse cx="${x - 14}" cy="${y - 3}" rx="12" ry="7" fill="#fff"/></g>`).join("")}
+      <path d="M-300 118C-160 100 -40 122 100 110C240 98 360 120 500 108C640 96 760 116 900 106C1040 96 1160 114 1300 104V172H-300Z" fill="#7cc576" opacity=".75"/>
+      <path d="M-300 140C-140 128 0 146 160 136C320 126 460 146 620 136C780 126 920 144 1080 134C1180 128 1240 136 1300 132V172H-300Z" fill="#5cbf63"/>
+      <path d="M-300 156C-100 150 100 160 300 154C500 148 700 160 900 154C1100 148 1200 156 1300 152V172H-300Z" fill="#4caf5a"/>
+      ${fiori}${uovaPrato}
+      <path d="M306 132H420L410 150H316Z" fill="#b07a45"/><path d="M309 138H417M312 144H414" stroke="#8a5a30" stroke-width="1.6"/>
+      ${uova}
+      <path d="M306 132H420" stroke="#8a5a30" stroke-width="3" stroke-linecap="round"/>
+      <path d="M318 132C320 98 406 98 408 132" stroke="#8a5a30" stroke-width="3" fill="none"/>
+      <g>
+        <ellipse cx="562" cy="136" rx="20" ry="16" fill="#f4efe6"/><circle cx="584" cy="146" r="5" fill="#fff"/>
+        <ellipse cx="548" cy="148" rx="9" ry="4.5" fill="#ece4d8"/>
+        <circle cx="548" cy="116" r="12" fill="#f4efe6"/>
+        <path d="M543 106C538 90 538 78 543 74C548 78 549 92 547 106Z" fill="#f4efe6"/><path d="M543.6 103C541 92 541 82 543.4 79C545.6 83 546 92 545.4 103Z" fill="#ffb3c7"/>
+        <path d="M552 106C553 90 556 78 562 76C565 82 562 94 556 107Z" fill="#f4efe6"/><path d="M553.5 103C555 92 557 83 560.5 80.5C562 85 560 94 555.6 103Z" fill="#ffb3c7"/>
+        <circle cx="543" cy="115" r="1.7" fill="#3b2a3a"/><ellipse cx="538" cy="119" rx="2" ry="1.5" fill="#ff8fab"/>
+        <path d="M538 121l-8 -1M538 122l-8 2" stroke="#d8cfc2" stroke-width=".8"/>
+      </g>
+      <g>
+        <path d="M624 150C624 140 628 134 636 134C644 134 648 140 648 150Z" fill="#f4efe6"/>
+        <path d="M624 140l4 -4 4 4 4 -4 4 4 4 -4 4 4" stroke="#e6dccc" stroke-width="1.4" fill="none"/>
+        <circle cx="636" cy="126" r="11" fill="#ffd84d"/><circle cx="639" cy="114" r="7.5" fill="#ffd84d"/>
+        <circle cx="641" cy="112.5" r="1.4" fill="#3b2a3a"/><path d="M645 114l6 1.6 -6 1.6Z" fill="#ff9f43"/>
+        <path d="M627 124q-6 2 -4 8" stroke="#f2c232" stroke-width="3" fill="none" stroke-linecap="round"/>
+      </g>
+      ${farfalla(0, "#c9a7ff", "#ffb3c7")}${farfalla(1, "#9fd3ff", "#ffe08a")}
+    </g></svg>
+    <div class="cy-auguri">Buona Pasqua</div>
+  </div>`;
+}
+
+/** Lo sfasamento che fa riprendere un'animazione dal punto in cui era.
+ *
+ *  Il pannello ricostruisce il suo HTML a ogni stato nuovo, e un elemento
+ *  ricreato fa ripartire le sue animazioni da zero: le lucine si
+ *  riaccenderebbero tutte insieme e la slitta tornerebbe indietro ogni due
+ *  secondi. Un ritardo NEGATIVO pari al tempo gia' trascorso, calcolato
+ *  sull'orologio, rimette ogni animazione esattamente dov'era. */
+function cyFase(periodo, scarto) {
+  const t = Date.now() / 1000 + (scarto || 0);
+  return `-${(t % periodo).toFixed(2)}s`;
+}
+
+/** Le lucine sopra la testata: tante quante servono a un monitor largo. */
+function cyLuciHtml() {
+  const colori = ["#ff4d5e", "#ffd166", "#5ee08f", "#5cc8ff", "#ff9f43"];
+  const luci = [];
+  for (let i = 0; i < 44; i += 1) {
+    luci.push(`<i style="left:${i * 60 + 30}px;--c:${colori[i % colori.length]};animation-delay:${cyFase(1.8, i * 0.53)}"></i>`);
+  }
+  return `<div class="cy-luci" aria-hidden="true">${luci.join("")}</div>`;
+}
+
+function cyCappelloSvg() {
+  return `<svg class="cy-cappello" viewBox="0 0 44 36" aria-hidden="true">
+    <path d="M6 27C9 14 19 5 31 6C36 6.5 39 10 38 15C35 11 31 11 29 14C27 18 30 23 33 26Z" fill="#d62839"/>
+    <path d="M6 27C9 14 19 5 31 6C24 9 17 17 14 27Z" fill="#a4161a" opacity=".55"/>
+    <rect x="2" y="24" width="34" height="9" rx="4.5" fill="#f7f4ee"/>
+    <circle cx="37" cy="27" r="5" fill="#f7f4ee"/>
+  </svg>`;
+}
+
+/** La cartolina di Natale, disegnata qui: nessuna immagine scaricata. */
+function cyScenaNataleHtml(oggi) {
+  const d = oggi || new Date();
+  const auguri = d.getMonth() === 11 && d.getDate() <= 25 ? "Buon Natale" : "Buone feste";
+  const tw = (x, y, s, k) => `<path class="cy-tw" style="animation-delay:${cyFase(2.6, k * 0.77)}"
+    d="M${x} ${y - s}L${x + s * 0.28} ${y - s * 0.28}L${x + s} ${y}L${x + s * 0.28} ${y + s * 0.28}L${x} ${y + s}L${x - s * 0.28} ${y + s * 0.28}L${x - s} ${y}L${x - s * 0.28} ${y - s * 0.28}Z" fill="#fff7d6"/>`;
+  const stelle = [[90, 30, 4], [180, 60, 3], [250, 22, 3.5], [470, 34, 3], [540, 18, 4], [640, 52, 3], [700, 24, 3.5],
+    [760, 62, 2.5], [960, 74, 3], [990, 20, 3], [420, 70, 2.5], [60, 82, 2.5],
+    [-120, 40, 3], [-220, 70, 2.5], [-60, 20, 3.5], [1080, 36, 3], [1160, 70, 2.5], [1240, 24, 3.5]].map(([x, y, s], k) => tw(x, y, s, k)).join("");
+  const palline = [[338, 128, "#e63946"], [383, 124, "#ffd166"], [360, 106, "#4cc9f0"], [343, 100, "#ffd166"],
+    [377, 96, "#e63946"], [352, 77, "#e63946"], [369, 71, "#4cc9f0"], [402, 134, "#4cc9f0"], [320, 136, "#ffd166"],
+    [360, 58, "#ffd166"]].map(([x, y, c]) => `<circle cx="${x}" cy="${y}" r="4.6" fill="${c}"/><circle cx="${x - 1.5}" cy="${y - 1.5}" r="1.4" fill="#fff" opacity=".7"/>`).join("");
+  const lucine = [[326, 118], [342, 115], [358, 112], [374, 109], [390, 106], [334, 90], [350, 87], [366, 84], [382, 81],
+    [344, 64], [358, 61], [372, 58], [314, 140], [406, 140]].map(([x, y], k) =>
+    `<circle class="cy-luce-albero" style="animation-delay:${cyFase(1.6, k * 0.41)}" cx="${x}" cy="${y}" r="2.1" fill="${["#fff4b8", "#ff8fa3", "#9ff0c1", "#9fd8ff"][k % 4]}"/>`).join("");
+  const renna = (x, rosso) => `<g class="cy-trotto" style="animation-delay:${cyFase(1.2, x / 40)}">
+      <path d="M${x - 15} 31Q${x} 22 ${x + 14} 29Q${x + 4} 38 ${x - 15} 35Z" fill="#8b5a3c"/>
+      <path d="M${x + 11} 28L${x + 17} 20L${x + 21} 22L${x + 16} 30Z" fill="#8b5a3c"/>
+      <circle cx="${x + 20}" cy="20.5" r="4" fill="#9a6644"/>
+      <path d="M${x + 18} 17l-3-7m3 7l3-7m-4.5 3l-3-1.5m6 0l3-2" stroke="#e3c08d" stroke-width="1.4" fill="none" stroke-linecap="round"/>
+      <circle cx="${x + 24}" cy="21" r="${rosso ? 2.4 : 1.4}" fill="${rosso ? "#ff2d3d" : "#3b2416"}"/>
+      ${rosso ? `<circle cx="${x + 24}" cy="21" r="5" fill="#ff2d3d" opacity=".35"/>` : ""}
+      <path d="M${x - 11} 34l-5 9M${x - 6} 35l2 9M${x + 5} 34l-3 9M${x + 10} 32l6 8" stroke="#5e3a24" stroke-width="2" stroke-linecap="round"/>
+    </g>`;
+  // La slitta entra da destra, passa davanti alla luna e prende quota fino a
+  // uscire dall'alto PRIMA di arrivare agli auguri: attraversare la scritta
+  // la renderebbe illeggibile per un secondo ogni mezzo minuto.
+  const slitta = `<g transform="translate(620 0)"><g class="cy-slitta" style="animation-delay:${cyFase(30)}">
+      <g transform="translate(190 0) scale(-1 1)">
+      <path d="M88 33H150" stroke="#e9c46a" stroke-width="1.2"/>
+      ${renna(118, false)}${renna(160, true)}
+      <circle cx="34" cy="24" r="8.5" fill="#8b5a3c"/>
+      <path d="M33 17c3-3 6-3 8 0" stroke="#5e3a24" stroke-width="1.5" fill="none"/>
+      <circle cx="54" cy="23" r="9" fill="#d62839"/>
+      <rect x="45.5" y="24" width="17" height="3" fill="#2b1d16"/><rect x="52" y="23.6" width="4" height="3.8" fill="#e9c46a"/>
+      <circle cx="57" cy="12.5" r="5" fill="#f2c9a5"/>
+      <path d="M52.5 13.5Q57 22 61.5 13.5Q59 16 57 16Q55 16 52.5 13.5Z" fill="#fff"/>
+      <path d="M52 10Q55 2 64 4L62 10Z" fill="#d62839"/><rect x="51" y="9" width="12" height="2.8" rx="1.4" fill="#fff"/>
+      <circle cx="64.5" cy="4" r="2" fill="#fff"/>
+      <path d="M20 30H78Q86 30 86 38Q86 45 78 45H30Q20 45 20 36Z" fill="#c1121f"/>
+      <path d="M24 33H80" stroke="#e9c46a" stroke-width="1.6"/>
+      <path d="M14 51H84Q92 51 90 44" stroke="#e9c46a" stroke-width="2.6" fill="none" stroke-linecap="round"/>
+      <path d="M34 45V51M70 45V51" stroke="#e9c46a" stroke-width="2"/>
+    </g></g></g>`;
+  return `<div class="cy-scena" aria-hidden="true">
+    <svg viewBox="0 0 1600 172" preserveAspectRatio="xMidYMax slice"><g transform="translate(300 0)">
+      <defs><radialGradient id="cyLuna"><stop offset="0" stop-color="#fff6d8" stop-opacity=".55"/><stop offset="1" stop-color="#fff6d8" stop-opacity="0"/></radialGradient></defs>
+      ${stelle}
+      <circle cx="900" cy="44" r="48" fill="url(#cyLuna)"/>
+      <circle cx="900" cy="44" r="22" fill="#f6efd6"/>
+      <circle cx="893" cy="38" r="3.5" fill="#e6dcbc"/><circle cx="906" cy="50" r="2.6" fill="#e6dcbc"/><circle cx="908" cy="36" r="1.8" fill="#e6dcbc"/>
+      ${slitta}
+      <path d="M-300 120C-180 104 -60 124 60 114C180 104 260 118 330 112C450 104 560 122 680 112C800 102 900 114 1000 108C1100 102 1200 118 1300 110V172H-300Z" fill="#c8d8e5" opacity=".55"/>
+      <rect x="772" y="112" width="58" height="34" fill="#7a3e2b"/>
+      <rect x="817" y="88" width="9" height="16" fill="#5c3324"/><rect x="815" y="86" width="13" height="4" rx="2" fill="#f4f8fb"/>
+      <circle class="cy-fumo" style="animation-delay:${cyFase(4)}" cx="822" cy="80" r="4" fill="#dfe7ee"/>
+      <circle class="cy-fumo" style="animation-delay:${cyFase(4, 2)}" cx="822" cy="80" r="4" fill="#dfe7ee"/>
+      <path d="M762 115L801 85L840 115Z" fill="#4a2a1f"/>
+      <path d="M758 116L801 82L844 116L836 118L801 90L766 118Z" fill="#f4f8fb"/>
+      <rect x="784" y="121" width="15" height="13" rx="1.5" fill="#ffd27a"/>
+      <path d="M791.5 121V134M784 127.5H799" stroke="#7a3e2b" stroke-width="1.3"/>
+      <rect x="806" y="126" width="13" height="20" rx="1.5" fill="#3d2218"/>
+      <path d="M-300 142C-160 132 -40 150 100 140C220 132 300 150 400 141C540 131 640 149 780 139C880 132 950 141 1000 137C1120 130 1220 146 1300 140V172H-300Z" fill="#eef4f8"/>
+      <path d="M-300 150C-120 142 40 156 200 150C360 144 460 158 620 150C780 142 900 156 1300 148" stroke="#d3e0ea" stroke-width="2" fill="none" opacity=".7"/>
+      <rect x="352" y="137" width="16" height="12" fill="#6b4226"/>
+      <path d="M298 142L360 92L422 142Q360 151 298 142Z" fill="#1d6b3c"/>
+      <path d="M311 113L360 66L409 113Q360 121 311 113Z" fill="#237a45"/>
+      <path d="M325 85L360 42L395 85Q360 92 325 85Z" fill="#2a8a4f"/>
+      <path d="M298 142Q360 151 422 142M311 113Q360 121 409 113M325 85Q360 92 395 85" stroke="#f4f8fb" stroke-width="3" fill="none" stroke-linecap="round" opacity=".85"/>
+      ${palline}${lucine}
+      <path class="cy-stella" style="animation-delay:${cyFase(3)}" d="M360 27L364.1 35.4L373.3 36.7L366.6 43.2L368.2 52.3L360 48L351.8 52.3L353.4 43.2L346.7 36.7L355.9 35.4Z" fill="#ffd76a"/>
+      <rect x="266" y="128" width="27" height="19" rx="1.5" fill="#c1121f"/><rect x="277.5" y="128" width="4" height="19" fill="#ffd166"/>
+      <rect x="266" y="135.5" width="27" height="4" fill="#ffd166"/>
+      <path d="M279.5 128c-6-7-11-2-6 0M279.5 128c6-7 11-2 6 0" stroke="#ffd166" stroke-width="2.2" fill="none"/>
+      <rect x="295" y="134" width="21" height="13" rx="1.5" fill="#2a9d8f"/><rect x="304" y="134" width="3.4" height="13" fill="#f6f0e4"/>
+      <rect x="411" y="130" width="25" height="17" rx="1.5" fill="#e9c46a"/><rect x="421.5" y="130" width="4" height="17" fill="#c1121f"/>
+      <path d="M423.5 130c-5-6-10-2-5 0M423.5 130c5-6 10-2 5 0" stroke="#c1121f" stroke-width="2.2" fill="none"/>
+      <rect x="438" y="137" width="17" height="10" rx="1.5" fill="#4cc9f0"/><rect x="445" y="137" width="3" height="10" fill="#fff"/>
+      <path d="M588 104L571 93M612 104L629 91M571 93l-4 -3M629 91l4-4" stroke="#6b4226" stroke-width="2.2" stroke-linecap="round"/>
+      <circle cx="600" cy="132" r="16" fill="#f8fbfd"/><circle cx="600" cy="106" r="12" fill="#f8fbfd"/><circle cx="600" cy="86" r="9" fill="#f8fbfd"/>
+      <path d="M586 140A16 16 0 0 0 614 140" stroke="#d6e2ea" stroke-width="2" fill="none"/>
+      <circle cx="596.6" cy="84" r="1.4" fill="#1b1b1b"/><circle cx="603.4" cy="84" r="1.4" fill="#1b1b1b"/>
+      <path d="M600 87L613 89.5L600 90.6Z" fill="#f4a261"/>
+      <circle cx="600" cy="101" r="1.6" fill="#1b1b1b"/><circle cx="600" cy="107" r="1.6" fill="#1b1b1b"/><circle cx="600" cy="113" r="1.6" fill="#1b1b1b"/>
+      <rect x="589" y="94" width="22" height="4.5" rx="2.2" fill="#d62839"/><rect x="604" y="96" width="4.5" height="12" rx="2" fill="#d62839"/>
+      <rect x="590" y="75" width="20" height="3.4" rx="1.5" fill="#1b1b1b"/><rect x="594" y="62" width="12" height="14" rx="1.5" fill="#1b1b1b"/>
+      <rect x="594" y="71" width="12" height="2.6" fill="#c1121f"/>
+    </g></svg>
+    <div class="cy-auguri">${auguri}</div>
+  </div>`;
 }
 
 class CyborgDashboard extends HTMLElement {
@@ -3108,10 +3772,34 @@ class CyborgDashboard extends HTMLElement {
 
   // -------------------------------------------------------------- stili ---
 
-  /** Lo stile in uso: quello scelto dall'utente, poi il predefinito, poi Hacker. */
-  _styleId() {
+  /** Oggi, per le feste. Sostituibile nelle prove, mai nel pannello vero. */
+  _today() {
+    return this._oggiFinto ? new Date(this._oggiFinto) : new Date();
+  }
+
+  /**
+   * Le preferenze in vigore: quelle dell'utente se ha scelto, altrimenti
+   * quelle della dashboard. Due cose separate: lo stile di TUTTI I GIORNI e
+   * se seguire le FESTE.
+   */
+  _prefs() {
     const theme = (this._dashboard && this._dashboard.theme) || {};
-    return cyStyleId(this._userStyle) || cyStyleId(theme.style) || CY_STYLE_DEFAULT;
+    const mio = cyNormPref(this._userStyle);
+    return {
+      stile: (mio && mio.stile) || cyStyleId(theme.style) || CY_STYLE_DEFAULT,
+      feste: mio ? mio.feste : theme.feste !== false,
+      scelto: !!mio,
+    };
+  }
+
+  /** Lo stile in uso adesso: la festa, se c'e' e la si segue; se no quello di tutti i giorni. */
+  _styleId() {
+    const pr = this._prefs();
+    if (pr.feste) {
+      const f = cyFestaDi(this._today());
+      if (f) return f.id;
+    }
+    return pr.stile;
   }
 
   /** Un colore di sezione, card o pagina, tradotto nello stile in uso. */
@@ -3136,9 +3824,10 @@ class CyborgDashboard extends HTMLElement {
     if (!this._styleKnown) {
       const key = this._styleCacheKey();
       try {
-        const cached = key && typeof localStorage !== "undefined" ? localStorage.getItem(key) : null;
-        if (cyStyleId(cached)) this._userStyle = cached;
-      } catch (e) { /* storage non disponibile: si aspetta Home Assistant */ }
+        const raw = key && typeof localStorage !== "undefined" ? localStorage.getItem(key) : null;
+        const cached = raw ? cyNormPref(JSON.parse(raw)) : null;
+        if (cached) this._userStyle = cached;
+      } catch (e) { /* storage non disponibile o vecchio: si aspetta Home Assistant */ }
     }
     const conn = this._hass && this._hass.connection;
     if (!conn || !conn.subscribeMessage) return;
@@ -3155,41 +3844,52 @@ class CyborgDashboard extends HTMLElement {
   }
 
   _onUserStyle(ev) {
-    const id = cyStyleId(ev && ev.value);
-    if (this._styleKnown && id === this._userStyle) return;
-    this._userStyle = id;
+    const pref = cyNormPref(ev && ev.value);
+    const prima = JSON.stringify(cyNormPref(this._userStyle));
+    if (this._styleKnown && JSON.stringify(pref) === prima) return;
+    this._userStyle = pref;
     this._styleKnown = true;
-    this._cacheStyle(id);
+    this._cacheStyle(pref);
     if (this._dashboard) this._touch(true);
   }
 
-  _cacheStyle(id) {
+  _cacheStyle(pref) {
     const key = this._styleCacheKey();
     try {
       if (key && typeof localStorage !== "undefined") {
-        if (id) localStorage.setItem(key, id); else localStorage.removeItem(key);
+        if (pref) localStorage.setItem(key, JSON.stringify(pref)); else localStorage.removeItem(key);
       }
     } catch (e) { /* niente: la fonte vera resta Home Assistant */ }
   }
 
-  /** Scelta dell'utente: si applica subito, poi si salva per lui. */
-  async _setUserStyle(id) {
-    const ok = cyStyleId(id);
-    if (!ok) return;
-    this._userStyle = ok;
+  /** Salva per l'utente: si applica subito, poi si scrive in Home Assistant. */
+  async _savePref(pref) {
+    this._userStyle = pref;
     this._styleKnown = true;
     this._styleErr = "";
-    this._cacheStyle(ok);
+    this._cacheStyle(pref);
     this._touch(true);
     if (!this._hass || typeof this._hass.callWS !== "function") return;
     try {
-      await this._hass.callWS({ type: "frontend/set_user_data", key: CY_STYLE_KEY, value: ok });
+      await this._hass.callWS({ type: "frontend/set_user_data", key: CY_STYLE_KEY, value: pref });
     } catch (e) {
       // Lo stile resta applicato qui, ma lo si dice: sugli altri dispositivi
       // non arrivera', e lasciarlo credere sarebbe peggio.
       this._styleErr = "Applicato su questo schermo, ma non sono riuscito a salvarlo per il tuo utente: sugli altri dispositivi resta quello di prima.";
       this._touch(true);
     }
+  }
+
+  /** Lo stile di tutti i giorni. Le feste restano come erano. */
+  _setUserStyle(id) {
+    const ok = cyStyleId(id);
+    if (!ok) return;
+    return this._savePref({ stile: ok, feste: this._prefs().feste });
+  }
+
+  /** Seguire le feste o no. Lo stile di tutti i giorni resta com'era. */
+  _setUserFeste(on) {
+    return this._savePref({ stile: this._prefs().stile, feste: !!on });
   }
 
   /** Attributi sul pannello: decidono quale blocco del foglio degli stili vale. */
@@ -3200,44 +3900,62 @@ class CyborgDashboard extends HTMLElement {
     if (typeof this.getAttribute !== "function" || this.getAttribute("data-cy-style") !== id) {
       this.setAttribute("data-cy-style", id);
     }
-    // La neve rispetta l'interruttore "animazioni" della dashboard, oltre
-    // alla preferenza del sistema (che sta nel foglio, @media reduce).
+    // Neve, cuori e petali rispettano l'interruttore "animazioni" della
+    // dashboard, oltre alla preferenza del sistema (@media reduce nel foglio).
     const theme = (this._dashboard && this._dashboard.theme) || {};
     const neve = !!CY_STYLES[id].snow && theme.animations !== false;
     if (neve) this.setAttribute("data-cy-snow", "");
     else if (typeof this.removeAttribute === "function") this.removeAttribute("data-cy-snow");
+    if (theme.animations !== false) this.setAttribute("data-cy-anim", "");
+    else if (typeof this.removeAttribute === "function") this.removeAttribute("data-cy-anim");
   }
 
-  /** Il pannello degli stili: tre anteprime, si tocca e si vede. */
+  /** Il pannello degli stili: si tocca e si vede. */
   _renderStyles() {
     if (!this._styleOpen) return "";
     const cur = this._styleId();
+    const pr = this._prefs();
     const user = this._hass && this._hass.user;
     const nome = (user && user.name) || "il tuo utente";
-    const scelto = cyStyleId(this._userStyle);
-    const theme = (this._dashboard && this._dashboard.theme) || {};
-    const pred = cyStyleId(theme.style) || CY_STYLE_DEFAULT;
-    const opts = Object.entries(CY_STYLES).map(([id, st]) => {
+    const oggi = this._today();
+    const festa = cyFestaDi(oggi);
+    const fino = (d) => d.toLocaleDateString("it-IT", { day: "numeric", month: "long" });
+    const opzione = (id, st, extra) => {
       const [p1, p2, p3] = st.swatches;
-      return `<button type="button" class="sty-opt${id === cur ? " on" : ""}" data-style-pick="${esc(id)}">
+      const tag = id === cur ? '<em class="sty-on">IN USO</em>'
+        : id === pr.stile ? '<em class="sty-on sty-base">TUTTI I GIORNI</em>' : "";
+      return `<button type="button" class="sty-opt${id === cur ? " on" : ""}${id === pr.stile ? " base" : ""}" data-style-pick="${esc(id)}">
         <span class="sty-prev" style="--p1:${esc(p1)};--p2:${esc(p2)};--p3:${esc(p3)}">
-          <i></i><i></i><i></i><b></b>
+          <i></i><i></i><i></i><b></b><em style="font-family:${esc(st.font || "inherit")}">Aa</em>
         </span>
         <span class="sty-txt">
-          <strong>${esc(st.label)}${id === cur ? ' <em class="sty-on">IN USO</em>' : ""}</strong>
+          <strong>${esc(st.label)} ${tag}</strong>
           <small>${esc(st.desc)}</small>
+          ${extra ? `<small class="sty-quando">${esc(extra)}</small>` : ""}
         </span>
       </button>`;
-    }).join("");
+    };
+    const base = Object.entries(CY_STYLES).filter(([, st]) => !st.festa)
+      .map(([id, st]) => opzione(id, st)).join("");
+    const feste = CY_FESTE.map((f) => opzione(f.id, CY_STYLES[f.id], `Arriva da solo ${f.quando}`)).join("");
     return `<div class="upd-back" data-style-close></div>
-      <div class="upd-box sty-box" role="dialog" aria-label="Stile">
+      <div class="upd-box sty-box" role="dialog" aria-label="Stile" data-keep-scroll="stili">
         <header><ha-icon icon="mdi:palette-swatch-outline"></ha-icon><strong>STILE</strong>
           <button class="icon" data-style-close title="Chiudi"><ha-icon icon="mdi:close"></ha-icon></button></header>
         <div class="upd-body">
           <p>Vale per <strong>${esc(nome)}</strong>, su tutti i suoi dispositivi. Card, sezioni e
-            colori di stato restano gli stessi: cambia solo l'aspetto.</p>
-          <div class="sty-list">${opts}</div>
-          ${scelto ? "" : `<p class="sty-note">Non hai ancora scelto: stai vedendo il predefinito della dashboard, <strong>${esc(CY_STYLES[pred].label)}</strong>.</p>`}
+            colori di stato restano gli stessi: cambia l'aspetto.</p>
+          ${festa && pr.feste ? `<p class="sty-ora">Adesso è <strong>${esc(CY_STYLES[festa.id].label)}</strong>, fino al
+            ${esc(fino(festa.a))}. Poi torna da solo <strong>${esc(CY_STYLES[pr.stile].label)}</strong>.</p>` : ""}
+          <div class="sty-sez">TUTTI I GIORNI</div>
+          <div class="sty-list">${base}</div>
+          <label class="sty-feste"><input type="checkbox" data-style-feste ${pr.feste ? "checked" : ""}>
+            <span><strong>Feste automatiche</strong><small>Nei giorni di festa lo stile cambia da solo,
+            una settimana prima, e il giorno dopo torna quello di tutti i giorni.</small></span></label>
+          <div class="sty-sez">LE FESTE</div>
+          <div class="sty-list">${feste}</div>
+          <p class="sty-note">Toccando una festa la scegli come stile di tutti i giorni, anche fuori stagione.</p>
+          ${pr.scelto ? "" : `<p class="sty-note">Non hai ancora scelto: valgono le impostazioni della dashboard.</p>`}
           ${this._styleErr ? `<p class="sty-err">${esc(this._styleErr)}</p>` : ""}
         </div>
       </div>`;
@@ -14958,7 +15676,8 @@ class CyborgDashboard extends HTMLElement {
         <label>COLORE TEMA<input type="color" data-theme-prop="accent" value="${esc((this._dashboard.theme && this._dashboard.theme.accent) || "#00e5ff")}"></label>
         <label>STILE PREDEFINITO<select data-theme-prop="style">${Object.entries(CY_STYLES).map(([id, st]) =>
           `<option value="${esc(id)}" ${(cyStyleId((this._dashboard.theme || {}).style) || CY_STYLE_DEFAULT) === id ? "selected" : ""}>${esc(st.label)}</option>`).join("")}</select></label>
-        <span class="hint">Lo stile di chi non ne ha ancora scelto uno — per esempio un tablet appena collegato. Ognuno sceglie il suo dal pulsante <strong>STILE</strong> in alto, e la sua scelta vale più di questa.</span>
+        <label class="check"><input type="checkbox" data-theme-feste ${(this._dashboard.theme || {}).feste !== false ? "checked" : ""}> Feste automatiche (Natale, San Valentino, Pasqua)</label>
+        <span class="hint">Valgono per chi non ha ancora scelto — per esempio un tablet appena collegato: lo stile di tutti i giorni è quello sopra, e nei giorni di festa cambia da solo, una settimana prima, tornando indietro il giorno dopo. Ognuno può scegliere diversamente dal pulsante <strong>STILE</strong> in alto, e la sua scelta vale più di questa.</span>
       </div>
       ${this._pageManager()}
       ${this._kioskEditor(p)}
@@ -15248,10 +15967,13 @@ class CyborgDashboard extends HTMLElement {
            </div>
          </div>`;
 
+    const scena = CY_STYLES[this._styleId()].scene || "";
     this.innerHTML = `<style>${this._css()}</style>
       <div class="shell" style="--accent:${esc(this._acc(theme.accent || "#00e5ff"))}">
+        ${scena ? cyTestataDeco(scena) : ""}
         <header class="top">
           <div class="brand">
+            ${scena ? cyIconaDeco(scena) : ""}
             <ha-icon class="brand-icon" icon="${esc(p.icon || "mdi:hexagon-multiple-outline")}"></ha-icon>
             <div>
               <h1>${esc(p.title || "Cyborg")}</h1>
@@ -15284,6 +16006,7 @@ class CyborgDashboard extends HTMLElement {
             </button>`}
           </div>
         </header>
+        ${scena ? cyScenaHtml(scena, this._today()) : ""}
         ${tabs}
         <div class="workspace ${this._editing ? "editing" : ""}${this._editing && !this._selected && !this._sheetStruttura ? " libera" : ""}">
           <main>${body}</main>
@@ -15655,6 +16378,14 @@ class CyborgDashboard extends HTMLElement {
     all("[data-style-pick]").forEach((el) => {
       el.onclick = () => this._setUserStyle(el.getAttribute("data-style-pick"));
     });
+    const styFeste = q("[data-style-feste]");
+    if (styFeste) styFeste.onchange = () => this._setUserFeste(styFeste.checked);
+    const themeFeste = q("[data-theme-feste]");
+    if (themeFeste) themeFeste.onchange = () => {
+      this._dashboard.theme = this._dashboard.theme || {};
+      this._dashboard.theme.feste = themeFeste.checked;
+      this._touch();
+    };
     const updOpen = q("[data-upd-open]");
     if (updOpen) updOpen.onclick = () => {
       this._updOpen = true; this._updErr = ""; this._updDone = ""; this._touch(true);
@@ -21122,12 +21853,23 @@ button.cs-leg{cursor:pointer}
 .sty-prev i:nth-child(3){left:37px;background:var(--p1);opacity:.45}
 .sty-prev b{position:absolute;left:9px;right:9px;bottom:9px;height:24px;border-radius:7px;
   background:color-mix(in srgb,var(--p1) 16%,var(--p2));border:1px solid color-mix(in srgb,var(--p1) 45%,transparent)}
+.sty-prev em{position:absolute;right:9px;top:3px;font-style:normal;font-weight:800;font-size:21px;color:var(--p3);line-height:1.1}
 .sty-txt{display:flex;flex-direction:column;gap:3px;min-width:0}
 .sty-txt strong{font-size:14px;font-weight:700}
 .sty-txt small{font-size:12px;line-height:1.4;opacity:.72;white-space:normal}
 .sty-on{font:600 9px var(--cy-mono,ui-monospace,SFMono-Regular,Menlo,monospace);font-style:normal;letter-spacing:1px;
   margin-left:6px;padding:2px 6px;border-radius:99px;background:var(--accent);color:#03131a;vertical-align:2px}
 .sty-note{font-size:12px!important;opacity:.65!important}
+.sty-sez{font:700 10px var(--cy-mono,ui-monospace,SFMono-Regular,Menlo,monospace);letter-spacing:2px;opacity:.6;margin-top:4px}
+.sty-ora{padding:10px 12px;border-radius:12px;background:color-mix(in srgb,var(--accent) 14%,transparent);
+  border:1px solid color-mix(in srgb,var(--accent) 40%,transparent);opacity:1!important}
+.sty-feste{display:flex;gap:12px;align-items:flex-start;padding:10px 12px;border-radius:14px;cursor:pointer;
+  background:color-mix(in srgb,var(--primary-text-color) 4%,transparent);border:1px solid var(--divider-color)}
+.sty-feste input{width:20px;height:20px;margin-top:2px;accent-color:var(--accent);flex-shrink:0}
+.sty-feste span{display:flex;flex-direction:column;gap:3px}
+.sty-feste strong{font-size:14px}.sty-feste small{font-size:12px;opacity:.72;line-height:1.4}
+.sty-quando{opacity:.9!important;color:var(--accent)}
+.sty-base{background:transparent!important;color:var(--accent)!important;border:1px solid var(--accent)}
 .sty-err{color:#ff8091;font-size:12px!important;opacity:1!important}
 @media(max-width:640px){.sty-btn span{display:none}}
 @media(max-width:820px){.shell{padding:14px 14px 40px}.grid{grid-template-columns:repeat(6,minmax(0,1fr))}.item{grid-column:span 6!important}.top{align-items:flex-start}}
@@ -21193,7 +21935,7 @@ if (!customElements.get("cyborg-dashboard-card")) {
  * document.currentScript is null for modules and import.meta is a syntax error
  * outside one, so neither survives both loading paths and the test harness.
  */
-const CYBORG_BUILD = "0.84.1";
+const CYBORG_BUILD = "0.85.0";
 
 if (typeof window !== "undefined") {
   // First copy to load wins the element name; record which one that was.

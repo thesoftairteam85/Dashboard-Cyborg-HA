@@ -4,6 +4,115 @@ Tutte le modifiche rilevanti a questo progetto sono elencate qui, più recenti
 in cima. Formato libero, in italiano, pensato per un riepilogo rapido prima
 di aggiornare via HACS — non un changelog automatico.
 
+## [0.85.0] - 2026-12-26
+
+«Mi piacerebbe che ogni utente possa scegliere quale stile avere in Cyborg.
+Quella attuale la chiamerei Hacker; sarebbe bello qualcosa di caldo e
+morbido.» Poi, guardando la 0.84.0: «**lo stile è sempre lo stesso, il font e il
+formato… hai cambiato solo colore!**» — «a Natale pensavo di vedere neve,
+albero, Babbo Natale» — «di default rispetta il periodo: Natale fino al 7
+gennaio, da lì si rimette Hacker; poi Pasqua, San Valentino… con una
+settimana di anticipo, e sparire il giorno dopo».
+
+### Perché la 0.84.0 cambiava solo colore
+
+Aveva ragione. Il carattere "arrotondato" del Camino era `ui-rounded`, che
+esiste solo sugli Apple: su Windows e Android ricadeva sullo **stesso
+carattere** di Hacker. E la forma cambiava di qualche pixel di raggio. Uno
+stile deve riconoscersi da lontano, non al confronto.
+
+### Cinque stili, ognuno con carattere, forma e decorazioni sue
+
+- **Hacker** — identico a prima, pixel per pixel: le 513 prove visive di
+  prima passano senza ritocchi.
+- **Camino** (caldo e morbido) — carattere tondo *Cy Rounded* ovunque,
+  etichette in minuscolo invece del maiuscolo da terminale, titoli grandi e
+  pieni; card "a cuscino" senza bordo né barra laterale, raggio 28, ombre
+  morbide; pulsanti e schede a pillola; icone dentro un tondo.
+- **Natale** — titoli nel carattere natalizio *Cy Natale*, testi in serif;
+  lucine colorate che si accendono e spengono sopra la testata; il
+  **cappello di Babbo Natale** sull'icona; una **cartolina** con cielo
+  stellato, luna, **albero** con palline, lucine e stella che pulsa,
+  **regali**, **pupazzo di neve**, casetta col camino che fuma e la **slitta
+  di Babbo Natale con le renne** (Rudolph col naso rosso) che passa davanti
+  alla luna e prende quota; **neve a fiocchi** che cade dietro le card; card
+  innevate in cima, con la barra a bastoncino di zucchero; agrifoglio
+  accanto ai titoli e ghirlanda di lucine al posto della riga di sezione.
+- **San Valentino** — titoli in corsivo *Cy Script*, rosa e vino, ghirlanda
+  di cuori che battono, cuori che salgono sullo sfondo, cartolina di una sera
+  in città con albero di cuori, lampione, panchina e palloncini a cuore che
+  salgono.
+- **Pasqua** — pastello, bandierine sopra la testata, petali che cadono, le
+  orecchie da coniglio sull'icona, cartolina di un prato all'alba col sole
+  che gira, cesto di uova decorate, coniglietto, pulcino, tulipani,
+  margherite e farfalle che volano.
+
+Tutto disegnato qui (SVG), nessuna immagine scaricata. I quattro caratteri
+sono **inclusi nel pacchetto** (`www/fonts`, 160 KB in tutto, licenze OFL e
+Apache accanto): niente CDN, funzionano anche senza internet. Per le licenze
+con *Reserved Font Name* il nome interno dei file è stato cambiato (`Cy
+Serif`, `Cy Script`, `Cy Natale`, `Cy Rounded`), come la OFL chiede per una
+versione modificata (il sottoinsieme latino lo è).
+
+### Le feste arrivano da sole
+
+Di serie lo stile segue il calendario: **una settimana prima** della festa
+arriva, **il giorno dopo** se ne va.
+
+| Festa | Quando |
+|---|---|
+| Natale | dal 18 dicembre all'Epifania (il 7 gennaio torna Hacker) |
+| San Valentino | dal 7 al 14 febbraio |
+| Pasqua | dalla domenica delle Palme a Pasquetta (calcolata ogni anno: 21–29 marzo 2027, 9–17 aprile 2028) |
+
+Nel pannello **STILE** ognuno sceglie lo **stile di tutti i giorni** e se
+tenere **Feste automatiche** (acceso di serie). Chi le spegne tiene il suo
+stile anche a Natale. Toccando una festa la si sceglie come stile di tutti i
+giorni, anche fuori stagione. Nella Struttura l'amministratore decide lo
+stile predefinito e le feste per chi non ha ancora scelto.
+
+### Per utente
+
+La scelta si salva in Home Assistant con `frontend/set_user_data` (verificato
+su core 2026.12.2: vale anche per chi non è amministratore) e si ascolta con
+`frontend/subscribe_user_data`: segue l'utente su ogni dispositivo **nello
+stesso istante**. Nessuno deve salvare la dashboard.
+
+### Come è fatto
+
+- Uno stile ridefinisce sul pannello le variabili di Home Assistant che il
+  CSS usa già, più `--cy-mono` (168 punti) e `--cy-glow` (27), e sopra mette
+  le sue regole di forma. Hacker non ne ridefinisce nessuna.
+- I colori delle sezioni si traducono nello stile (`cyStyleAccent`, OKLab)
+  senza toccare il dato salvato.
+- Il foglio degli stili è adottato una volta dalla radice del pannello; i
+  caratteri nel **documento**, perché Chrome ignora le `@font-face` dentro uno
+  shadow root (e dentro Home Assistant il pannello vive lì).
+- Il pannello ricostruisce il suo HTML a ogni stato nuovo, e un elemento
+  ricreato fa ripartire le sue animazioni: la slitta sarebbe tornata indietro
+  ogni due secondi. Ogni animazione delle scene ha un **ritardo negativo
+  calcolato sull'orologio** (`cyFase`), così riprende esattamente da dov'era.
+- Neve, cuori e petali muovono solo `transform` (scheda grafica, non
+  processore: conta su un tablet da parete); si fermano col movimento ridotto
+  del sistema e con le animazioni spente della dashboard.
+
+### Prove
+
+- **Leggibilità**: per ogni stile si misura il contrasto di ogni testo delle
+  card, e nessuno può averne più sotto 3:1 di Hacker. Nata da un difetto vero
+  (nella prima stesura del Camino i pulsanti dell'allarme erano scuri su scuro, 1,06):
+  reinserito, la prova cade.
+- **I caratteri sono caricati davvero** (`document.fonts.check`), non solo
+  dichiarati.
+- **La slitta è sempre dove dice l'orologio**, anche dopo un ridisegno:
+  togliendo lo sfasamento la prova cade (12 secondi di scarto).
+- **Calendario**: i bordi di ogni finestra, giorno per giorno, compresa la
+  Pasqua che cambia data.
+- **Date fisse nelle prove**: dal momento che lo stile di serie dipende dal
+  giorno, la suite visiva e quella del pannello girano su una data fuori da
+  ogni festa (una prova lanciata a Natale cambiava esito: è successo).
+- Visiva 513 → **555**, frontend 1776 → **1816**, schema esteso.
+
 ## [0.84.1] - 2026-12-26
 
 ### Corretto

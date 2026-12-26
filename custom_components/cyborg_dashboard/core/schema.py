@@ -1545,6 +1545,10 @@ def normalize_dashboard(data: dict[str, Any] | None) -> dict[str, Any]:
         style = theme.get("style")
         if not (isinstance(style, str) and re.fullmatch(r"[a-z]{1,24}", style)):
             theme.pop("style", None)
+    # Feste automatiche per chi non ha scelto: un si' o un no, nient'altro.
+    # Assente vale si' (lo decide il pannello), quindi non si aggiunge.
+    if "feste" in theme and not isinstance(theme.get("feste"), bool):
+        theme.pop("feste", None)
     result["theme"] = theme
 
     pages = data.get("pages")

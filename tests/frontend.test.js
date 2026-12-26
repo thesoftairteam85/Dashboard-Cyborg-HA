@@ -16,6 +16,12 @@ global.Event = class { constructor(t){ this.type=t; } };
 eval(src);
 const Cls = registry["cyborg-dashboard"];
 if (!Cls) { console.error("FAIL: custom element never registered"); process.exit(1); }
+// Una data fissa fuori da ogni festa per tutte le prove che non la chiedono:
+// dal 0.84 lo stile di chi non ha scelto dipende dal giorno, e una prova che
+// cambia esito a Natale non prova niente. Le prove delle feste impostano la
+// loro data con _oggiFinto, che vale piu' di questa.
+const _todayVero = Cls.prototype._today;
+Cls.prototype._today = function () { return this._oggiFinto ? _todayVero.call(this) : new Date("2026-07-01T12:00:00"); };
 
 // ---- realistic hass mirroring Oscar's actual install -----------------------
 function S(state, attrs) { return { state, attributes: attrs || {} }; }
@@ -1938,6 +1944,8 @@ ok("i colori si convertono avanti e indietro senza perdere niente",
 const elSty = new Cls();
 elSty._hass = Object.assign({}, hass, { user: { id: "u1", name: "Lisa", is_admin: false } });
 elSty._dashboard = { theme: {}, pages: [] };
+// Fuori da ogni festa: qui si prova la scelta, le feste hanno le loro prove.
+elSty._oggiFinto = "2026-07-01T12:00:00";
 let dipintiSty = 0;
 elSty.render = () => { dipintiSty += 1; };
 ok("di serie lo stile e' Hacker", elSty._styleId() === "hacker");
@@ -1956,18 +1964,65 @@ const wsSty = [];
 elSty._hass.callWS = (m) => { wsSty.push(m); return Promise.resolve(null); };
 elSty._setUserStyle("natale");
 ok("scegliere uno stile lo salva per l'utente, con la chiave giusta",
-   wsSty.length === 1 && wsSty[0].type === "frontend/set_user_data" && wsSty[0].key === "cyborg_style" && wsSty[0].value === "natale",
+   wsSty.length === 1 && wsSty[0].type === "frontend/set_user_data" && wsSty[0].key === "cyborg_style"
+   && wsSty[0].value.stile === "natale" && wsSty[0].value.feste === true,
    JSON.stringify(wsSty));
 ok("e anche scegliere non sporca la dashboard", elSty._dirty === false);
 elSty._setUserStyle("pippo");
 ok("uno stile inesistente non si salva", wsSty.length === 1);
 elSty._styleOpen = true;
 const pannSty = elSty._renderStyles();
-ok("il pannello degli stili mostra le tre scelte",
-   (pannSty.match(/data-style-pick="/g) || []).length === 3, pannSty.slice(0, 120));
+ok("il pannello degli stili mostra i cinque stili, feste comprese",
+   (pannSty.match(/data-style-pick="/g) || []).length === 5, pannSty.slice(0, 120));
 ok("con una sola IN USO, quella giusta",
    (pannSty.match(/IN USO/g) || []).length === 1 && /Natale <em class="sty-on">IN USO/.test(pannSty));
 ok("e dice per chi vale la scelta", pannSty.includes("<strong>Lisa</strong>"));
+
+// --- 58b-quater. Le feste arrivano da sole --------------------------------
+// "Natale deve rimanere fino al 7 gennaio, da li' si rimette Hacker." "Con una
+// settimana di anticipo, e sparire il giorno dopo."
+const festaIl = (d) => { const f = cyFestaDi(new Date(d + "T12:00:00")); return f ? f.id : "-"; };
+ok("Natale: il 17 dicembre non ancora, il 18 si'", festaIl("2026-12-17") === "-" && festaIl("2026-12-18") === "natale");
+ok("Natale resta fino all'Epifania e il 7 gennaio se ne va",
+   festaIl("2027-01-01") === "natale" && festaIl("2027-01-06") === "natale" && festaIl("2027-01-07") === "-");
+ok("San Valentino: dal 7 al 14 febbraio, il 15 no",
+   festaIl("2027-02-06") === "-" && festaIl("2027-02-07") === "sanvalentino" && festaIl("2027-02-14") === "sanvalentino" && festaIl("2027-02-15") === "-");
+// Pasqua 2027 e' il 28 marzo: dalla domenica delle Palme (21) a Pasquetta (29).
+ok("Pasqua 2027: dal 21 al 29 marzo", festaIl("2027-03-20") === "-" && festaIl("2027-03-21") === "pasqua"
+   && festaIl("2027-03-29") === "pasqua" && festaIl("2027-03-30") === "-");
+// E l'anno dopo cade il 16 aprile: la data si calcola, non e' scritta.
+ok("Pasqua 2028 si sposta da sola (16 aprile): dal 9 al 17", festaIl("2028-04-08") === "-" && festaIl("2028-04-09") === "pasqua"
+   && festaIl("2028-04-17") === "pasqua" && festaIl("2028-04-18") === "-");
+const elF = new Cls();
+elF._hass = hass; elF._dashboard = { theme: {}, pages: [] }; elF.render = () => {};
+elF._oggiFinto = "2026-12-26T10:00:00";
+ok("chi non ha scelto niente, a Natale vede Natale", elF._styleId() === "natale");
+elF._oggiFinto = "2027-01-07T10:00:00";
+ok("e il 7 gennaio torna Hacker da solo", elF._styleId() === "hacker");
+elF._dashboard.theme.style = "camino";
+elF._oggiFinto = "2027-02-10T10:00:00";
+ok("a San Valentino arriva San Valentino anche se il predefinito e' Camino", elF._styleId() === "sanvalentino");
+elF._oggiFinto = "2027-02-16T10:00:00";
+ok("e poi si torna al predefinito della dashboard", elF._styleId() === "camino");
+elF._oggiFinto = "2026-12-26T10:00:00";
+elF._dashboard.theme.feste = false;
+ok("se la dashboard spegne le feste, chi non ha scelto non le vede", elF._styleId() === "camino");
+elF._dashboard.theme.feste = true;
+elF._userStyle = { stile: "camino", feste: false };
+ok("l'utente che spegne le feste tiene il suo stile anche a Natale", elF._styleId() === "camino");
+elF._userStyle = { stile: "hacker", feste: true };
+ok("chi le tiene accese vede Natale sopra il suo stile di tutti i giorni", elF._styleId() === "natale");
+const wsF = [];
+elF._hass = Object.assign({}, hass, { callWS: (m) => { wsF.push(m); return Promise.resolve(null); } });
+elF._setUserFeste(false);
+ok("spegnere le feste salva la scelta senza toccare lo stile di tutti i giorni",
+   wsF.length === 1 && wsF[0].value.stile === "hacker" && wsF[0].value.feste === false && elF._styleId() === "hacker",
+   JSON.stringify(wsF));
+ok("una preferenza malformata vale come non scelta", cyNormPref(42) === null && cyNormPref({ stile: "pippo" }).stile === null);
+elF._styleOpen = true;
+elF._userStyle = { stile: "hacker", feste: true };
+const pannF = elF._renderStyles();
+ok("il pannello dice che festa e' e fino a quando", /Adesso è <strong>Natale<\/strong>, fino al\s+6 gennaio/.test(pannF), pannF.slice(0, 600));
 
 // --- 58c. Il ridisegno non deve rubare il campo che si sta scrivendo -----
 // Il difetto vero: `_touch()` chiamava render() dritto, quindi ogni onchange

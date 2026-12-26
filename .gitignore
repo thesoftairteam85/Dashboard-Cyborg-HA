@@ -5,3 +5,4 @@ tests/visual/*.png
 cyborg-changes.tgz
 .github/__pycache__/
 tests/__pycache__/
+tests/visual/cyborg_dashboard/

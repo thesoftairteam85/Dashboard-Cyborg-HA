@@ -340,6 +340,11 @@ window.__mount=(dash,opts)=>{
   }
   document.body.innerHTML="";
   const el=document.createElement("cyborg-dashboard");
+  // Una data fissa, fuori da ogni festa: dal 0.84 lo stile di chi non ha
+  // scelto dipende dal giorno (Natale, San Valentino, Pasqua), e una prova che
+  // cambia faccia a seconda di quando la si lancia non prova niente. Chi vuole
+  // una festa la chiede con opts.oggi.
+  el._oggiFinto=(opts&&opts.oggi)||"2026-07-01T12:00:00";
   document.body.appendChild(el);
   el.hass=hass;
   window.__EL__=el;
